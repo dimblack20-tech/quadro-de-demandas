@@ -1,6 +1,6 @@
 /* Service worker: cache do app (PWA) + exibição de notificações push.
    O envio do push depende da Edge Function agendada (ver README). */
-const CACHE = 'quadro-demandas-v2';
+const CACHE = 'quadro-demandas-v3';
 const ASSETS = [
   '.', 'index.html', 'styles.css', 'app.js', 'alerts.js', 'config.js',
   'manifest.webmanifest', 'icons/icon.svg', 'privacidade.html', 'termos.html',

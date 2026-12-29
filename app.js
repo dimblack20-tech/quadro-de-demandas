@@ -22,7 +22,7 @@
     demands: [], members: [], filter: 'abertas', search: '',
     loading: true, error: '', blocked: false, realtimeOn: false,
     modal: null, // 'form' | 'members' | 'settings'
-    editing: null, formPriority: 'normal',
+    editing: null, formPriority: 'normal', formDraft: null,
   };
 
   const $app = document.getElementById('app');
@@ -279,7 +279,19 @@
   }
 
   /* ---------------- Render ---------------- */
-  function closeModal() { state.modal = null; state.editing = null; render(); }
+  function closeModal() { state.modal = null; state.editing = null; state.formDraft = null; render(); }
+
+  function captureDemandForm() {
+    const form = document.getElementById('demand-form');
+    if (!form) return;
+    state.formDraft = {
+      title: document.getElementById('f-title').value,
+      category: document.getElementById('f-category').value,
+      assignee: document.getElementById('f-assignee').value,
+      due_date: document.getElementById('f-due').value,
+      notes: document.getElementById('f-notes').value,
+    };
+  }
 
   function cardHtml(d, today) {
     const level = A.alertLevel(d, today);
@@ -311,9 +323,11 @@
 
   function formModalHtml() {
     const d = state.editing ? state.demands.find((x) => x.id === state.editing) : null;
-    const v = (k) => esc(d ? (d[k] || '') : '');
+    const draft = state.formDraft || {};
+    const v = (k) => esc(draft[k] !== undefined ? draft[k] : (d ? (d[k] || '') : ''));
+    const selectedCategory = draft.category || (d && d.category);
     const catOptions = Object.keys(CATEGORIES).map((k) =>
-      '<option value="' + k + '"' + (d && d.category === k ? ' selected' : '') + '>' +
+      '<option value="' + k + '"' + (selectedCategory === k ? ' selected' : '') + '>' +
       CATEGORIES[k] + '</option>').join('');
     return '<div class="modal-back" data-act="backdrop"><div class="modal" role="dialog">' +
       '<h2>' + (d ? 'Editar demanda' : 'Nova demanda') + '</h2>' +
@@ -387,6 +401,7 @@
   }
 
   function render() {
+    if (state.modal === 'form') captureDemandForm();
     const today = todaySP();
     if (state.loading) {
       $app.innerHTML = '<div class="center-screen"><p>Carregando o quadro…</p></div>';
@@ -522,15 +537,23 @@
     const filterBtn = ev.target.closest('[data-filter]');
     if (filterBtn) { state.filter = filterBtn.dataset.filter; render(); return; }
     const prioBtn = ev.target.closest('[data-priority]');
-    if (prioBtn) { state.formPriority = prioBtn.dataset.priority; render(); return; }
+    if (prioBtn) {
+      state.formPriority = prioBtn.dataset.priority;
+      document.querySelectorAll('[data-priority]').forEach((button) => {
+        const selected = button.dataset.priority === state.formPriority;
+        button.classList.toggle('sel-urgent', selected && state.formPriority === 'urgent');
+        button.classList.toggle('sel-normal', selected && state.formPriority === 'normal');
+      });
+      return;
+    }
     const btn = ev.target.closest('[data-act]');
     if (!btn) return;
     const act = btn.dataset.act;
     const id = btn.dataset.id;
     const demand = state.demands.find((d) => String(d.id) === String(id));
-    if (act === 'new') { state.editing = null; state.formPriority = 'normal'; state.modal = 'form'; render(); }
+    if (act === 'new') { state.editing = null; state.formPriority = 'normal'; state.formDraft = null; state.modal = 'form'; render(); }
     else if (act === 'edit' && demand) {
-      state.editing = demand.id; state.formPriority = demand.priority; state.modal = 'form'; render();
+      state.editing = demand.id; state.formPriority = demand.priority; state.formDraft = null; state.modal = 'form'; render();
     }
     else if (act === 'done' || act === 'reopen') { if (demand) toggleDone(demand); }
     else if (act === 'delete') { if (demand) deleteDemand(demand); }
