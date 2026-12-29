@@ -275,7 +275,7 @@
       p256dh: json.keys.p256dh, auth: json.keys.auth,
     }, { onConflict: 'endpoint' });
     if (error) alert('Não foi possível salvar a inscrição: ' + error.message);
-    else alert('Notificações ativadas neste aparelho. O envio nos horários depende da função agendada (ver README).');
+    else alert('Notificações ativadas neste aparelho. Você receberá os alertas das 17h e das 7h.');
   }
 
   /* ---------------- Render ---------------- */
@@ -392,9 +392,8 @@
           'Alterações de qualquer membro aparecem aqui sem recarregar.</p>' +
           '<p class="small">Conta: ' + esc(state.user.email) + ' · Papel: ' + esc(ROLES[state.role]) + '</p>') +
       '<h3>Notificações push</h3>' +
-      '<p class="small">Estrutura pronta, mas o envio só liga depois de: gerar as chaves VAPID, ' +
-      'preencher a chave pública no config.js, publicar a função push-alerts no Supabase e ' +
-      'agendar 17h/7h. Passo a passo no README. Até lá, nenhum push é enviado.</p>' +
+      '<p class="small">Ative neste aparelho para receber os alertas das 17h (demandas de amanhã) ' +
+      'e das 7h (demandas de hoje + urgentes atrasadas), mesmo sem abrir o quadro.</p>' +
       '<div class="row"><button class="btn" data-act="enable-push">Ativar notificações neste aparelho</button>' +
       '<button class="btn primary" data-act="close-modal">Fechar</button></div>' +
       '</div></div>';

@@ -6,5 +6,5 @@ window.QD_CONFIG = {
   supabaseUrl: 'https://vpzdnnoxchguorrazzlv.supabase.co',
   supabaseAnonKey: 'sb_publishable_zwIaF_wVyAt01cGyI8XrYg_6ohOvadP',
   // Chave pública VAPID para notificações push (gerar na etapa do push, ver README).
-  vapidPublicKey: '',
+  vapidPublicKey: 'BHXZcstTQJfpZEXG80JsjTSPvynactaay4Uxp4urcE8pAEsJ95hTDs3zsM-N_DG70ODX3D9ujdGWTeStiMxSS_8',
 };
