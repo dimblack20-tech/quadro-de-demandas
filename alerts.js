@@ -34,7 +34,33 @@
     return days <= window ? 'soon' : 'none';
   }
 
-  function isOpen(d) { return d && d.status !== 'done'; }
+  const OPEN_STATUSES = ['open', 'in_progress', 'waiting'];
+
+  function isOpen(d) { return !!d && OPEN_STATUSES.includes(d.status || 'open'); }
+
+  function normalizeIdentity(value) {
+    return String(value || '').trim().toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+
+  // "Minhas demandas": assignee_email é a fonte confiável. Em registros
+  // antigos (sem assignee_email), aceita o texto livre igual ao e-mail ou
+  // ao nome da pessoa logada.
+  function isMine(demand, identity) {
+    if (!isOpen(demand) || !identity) return false;
+    const email = normalizeIdentity(identity.email);
+    const assigneeEmail = normalizeIdentity(demand.assignee_email);
+    if (assigneeEmail) return !!email && assigneeEmail === email;
+    const assignee = normalizeIdentity(demand.assignee);
+    if (!assignee) return false;
+    return assignee === email || assignee === normalizeIdentity(identity.name);
+  }
+
+  function addDaysISO(isoDate, days) {
+    const base = parseDate(isoDate);
+    if (base === null) return '';
+    return new Date(base + days * 86400000).toISOString().slice(0, 10);
+  }
 
   function summarize(demands, today) {
     const open = demands.filter(isOpen);
@@ -76,12 +102,14 @@
     return String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR');
   }
 
-  // filter: abertas | urgentes | atrasadas | hoje | proximos7 | concluidas
-  function filterDemands(demands, filter, today, search) {
+  // filter: abertas | minhas | urgentes | atrasadas | hoje | proximos7 | concluidas
+  // identity (opcional): { email, name } da pessoa logada, para "minhas".
+  function filterDemands(demands, filter, today, search, identity) {
     const q = String(search || '').trim().toLowerCase();
     let list = demands.slice();
     if (filter === 'concluidas') list = list.filter((d) => d.status === 'done');
     else list = list.filter(isOpen);
+    if (filter === 'minhas') list = list.filter((d) => isMine(d, identity));
     if (filter === 'urgentes') list = list.filter((d) => d.priority === 'urgent');
     if (filter === 'atrasadas') list = list.filter((d) => alertLevel(d, today) === 'overdue');
     if (filter === 'hoje') list = list.filter((d) => daysUntil(d.due_date, today) === 0);
@@ -93,7 +121,7 @@
     }
     if (q) {
       list = list.filter((d) =>
-        [d.title, d.assignee, d.notes, d.category]
+        [d.title, d.assignee, d.assignee_email, d.notes, d.category]
           .filter(Boolean).join(' ').toLowerCase().includes(q));
     }
     return list.sort((a, b) => compareDemands(a, b, today));
@@ -124,6 +152,7 @@
   }
 
   return {
+    OPEN_STATUSES, isOpen, isMine, addDaysISO,
     parseDate, daysUntil, alertLevel, summarize, alertBand,
     nextDeadline, compareDemands, filterDemands, dueLabel, pushSelection,
   };

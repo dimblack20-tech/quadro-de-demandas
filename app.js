@@ -11,9 +11,13 @@
     material: 'Material', administrativo: 'Administrativo', outro: 'Outro',
   };
   const ROLES = { admin: 'Admin', member: 'Membro', viewer: 'Visualizador' };
+  const STATUSES = {
+    open: 'Aberta', in_progress: 'Em andamento', waiting: 'Aguardando', done: 'Concluída',
+  };
   const FILTERS = [
-    ['abertas', 'Abertas'], ['urgentes', 'Urgentes'], ['atrasadas', 'Atrasadas'],
-    ['hoje', 'Hoje'], ['proximos7', 'Próximos 7 dias'], ['concluidas', 'Concluídas'],
+    ['abertas', 'Abertas'], ['minhas', 'Minhas'], ['urgentes', 'Urgentes'],
+    ['atrasadas', 'Atrasadas'], ['hoje', 'Hoje'],
+    ['proximos7', 'Próximos 7 dias'], ['concluidas', 'Concluídas'],
   ];
 
   const state = {
@@ -22,7 +26,8 @@
     demands: [], members: [], filter: 'abertas', search: '',
     loading: true, error: '', blocked: false, realtimeOn: false,
     modal: null, // 'form' | 'members' | 'settings'
-    editing: null, formPriority: 'normal', formDraft: null,
+    editing: null, formPriority: 'normal', formDraft: null, duplicating: false,
+    hiddenDemandIds: new Set(), pendingDeletes: new Map(), toasts: [],
   };
 
   const $app = document.getElementById('app');
@@ -30,6 +35,20 @@
     .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const canWrite = () => state.role === 'admin' || state.role === 'member';
   const isAdmin = () => state.role === 'admin';
+
+  function currentIdentity() {
+    if (state.mode === 'demo') {
+      const member = state.members.find((m) => m.role === state.role) || state.members[0] || {};
+      return { email: member.email || 'admin@exemplo.com', name: member.name || 'Admin (demo)' };
+    }
+    return {
+      email: state.user ? (state.user.email || '').toLowerCase() : '',
+      name: state.member ? (state.member.name || '') : '',
+    };
+  }
+  function visibleDemands() {
+    return state.demands.filter((d) => !state.hiddenDemandIds.has(String(d.id)));
+  }
 
   function todaySP() {
     return new Intl.DateTimeFormat('en-CA', {
@@ -57,11 +76,13 @@
   /* ---------------- Modo demonstração (local) ---------------- */
   const DEMO_KEY = 'qd-demo-v1';
   function demoSeed() {
-    const mk = (id, title, assignee, category, due, priority, notes, status) => ({
-      id, title, assignee, category, due_date: due, priority, notes: notes || null,
+    const mk = (id, title, assignee, category, due, priority, notes, status, assigneeEmail) => ({
+      id, title, assignee, assignee_email: assigneeEmail || null, category,
+      due_date: due, priority, notes: notes || null,
       status: status || 'open', created_by_name: 'Demonstração', created_by_email: null,
       created_at: new Date().toISOString(),
       completed_by_name: status === 'done' ? 'Demonstração' : null,
+      completed_by_email: status === 'done' ? 'admin@exemplo.com' : null,
       completed_at: status === 'done' ? new Date().toISOString() : null,
     });
     const emDias = (n) => {
@@ -70,9 +91,12 @@
       return d.toISOString().slice(0, 10);
     };
     return [
-      mk('d1', 'Férias', 'Pessoa de exemplo', 'ferias', emDias(7), 'normal', 'Retorno em 20 dias'),
-      mk('d2', 'Manutenção do caminhão', 'Equipe de exemplo', 'manutencao', emDias(1), 'urgent'),
-      mk('d3', 'Equipe em outro local', 'Equipe de exemplo', 'equipe', emDias(3), 'normal'),
+      mk('d1', 'Férias', 'Admin (demo)', 'ferias', emDias(7), 'normal',
+        'Retorno em 20 dias', 'open', 'admin@exemplo.com'),
+      mk('d2', 'Manutenção do caminhão', 'Membro (demo)', 'manutencao', emDias(1),
+        'urgent', null, 'in_progress', 'membro@exemplo.com'),
+      mk('d3', 'Equipe em outro local', 'Equipe de exemplo', 'equipe', emDias(3),
+        'normal', null, 'waiting'),
     ];
   }
   function demoLoad() {
@@ -162,10 +186,12 @@
         const d = state.demands.find((x) => x.id === state.editing);
         Object.assign(d, payload);
       } else {
+        const identity = currentIdentity();
         state.demands.unshift(Object.assign({
           id: 'd' + Date.now(), status: 'open',
-          created_by_name: 'Você (demo)', created_by_email: null,
-          created_at: new Date().toISOString(), completed_by_name: null, completed_at: null,
+          created_by_name: identity.name, created_by_email: identity.email,
+          created_at: new Date().toISOString(),
+          completed_by_name: null, completed_by_email: null, completed_at: null,
         }, payload));
       }
       demoSave(); closeModal(); render(); return;
@@ -183,28 +209,120 @@
     closeModal(); await loadRemoteQuiet();
   }
 
-  async function toggleDone(d) {
-    const done = d.status !== 'done';
-    const patch = done
-      ? { status: 'done', completed_at: new Date().toISOString(),
-          completed_by_name: state.mode === 'demo' ? 'Você (demo)' : (state.member.name || state.user.email),
-          completed_by_email: state.mode === 'demo' ? null : (state.user.email || '').toLowerCase() }
-      : { status: 'open', completed_at: null, completed_by_name: null, completed_by_email: null };
-    if (state.mode === 'demo') { Object.assign(d, patch); demoSave(); render(); return; }
-    const { error } = await state.supabase.from('demands').update(patch).eq('id', d.id);
-    if (error) alert('Não foi possível atualizar: ' + error.message);
-    else loadRemoteQuiet();
+  function showToast(message, undo) {
+    const toast = { id: 't' + Date.now() + '-' + Math.random().toString(36).slice(2), message, undo };
+    toast.timer = setTimeout(() => dismissToast(toast.id), 6500);
+    state.toasts.push(toast);
+    render();
+    return toast;
+  }
+  function dismissToast(id) {
+    const toast = state.toasts.find((t) => t.id === id);
+    if (toast) clearTimeout(toast.timer);
+    state.toasts = state.toasts.filter((t) => t.id !== id);
+    render();
+  }
+  function toastsHtml() {
+    if (!state.toasts.length) return '';
+    return '<div class="toasts" aria-live="polite">' + state.toasts.map((toast) =>
+      '<div class="toast"><span>' + esc(toast.message) + '</span>' +
+      (toast.undo ? '<button type="button" class="toast-undo" data-undo="' +
+        esc(toast.id) + '">Desfazer</button>' : '') + '</div>').join('') + '</div>';
   }
 
-  async function deleteDemand(d) {
-    if (!confirm('Apagar definitivamente a demanda "' + d.title + '"?')) return;
+  function statusPatch(status) {
+    if (status === 'done') {
+      const identity = currentIdentity();
+      return {
+        status: 'done', completed_at: new Date().toISOString(),
+        completed_by_name: identity.name || identity.email,
+        completed_by_email: identity.email || null,
+      };
+    }
+    return { status, completed_at: null, completed_by_name: null, completed_by_email: null };
+  }
+
+  async function applyDemandPatch(id, patch) {
+    const demand = state.demands.find((d) => String(d.id) === String(id));
+    if (!demand) return false;
+    const previous = {
+      status: demand.status, completed_at: demand.completed_at || null,
+      completed_by_name: demand.completed_by_name || null,
+      completed_by_email: demand.completed_by_email || null,
+    };
+    Object.assign(demand, patch);
+    if (state.mode === 'demo') { demoSave(); render(); return true; }
+    render();
+    const { error } = await state.supabase.from('demands').update(patch).eq('id', id);
+    if (error) {
+      const current = state.demands.find((d) => String(d.id) === String(id));
+      // Não sobrescreve uma alteração mais nova vinda pelo realtime.
+      if (current && current.status === patch.status) Object.assign(current, previous);
+      render();
+      alert('Não foi possível atualizar: ' + error.message);
+      return false;
+    }
+    loadRemoteQuiet();
+    return true;
+  }
+
+  async function setDemandStatus(d, status) {
+    if (!d || d.status === status || !STATUSES[status]) return;
+    const previous = {
+      status: d.status, completed_at: d.completed_at || null,
+      completed_by_name: d.completed_by_name || null,
+      completed_by_email: d.completed_by_email || null,
+    };
+    const ok = await applyDemandPatch(d.id, statusPatch(status));
+    if (!ok) return;
+    showToast(status === 'done'
+      ? 'Demanda concluída.'
+      : 'Status alterado para ' + STATUSES[status] + '.', async () => {
+        await applyDemandPatch(d.id, previous);
+      });
+  }
+
+  function scheduleDelete(d) {
+    const key = String(d.id);
+    if (state.pendingDeletes.has(key)) return;
+    state.hiddenDemandIds.add(key);
+    const pending = { demand: d, timer: null, toastId: null };
+    state.pendingDeletes.set(key, pending);
+    const toast = showToast('Demanda apagada.', () => {
+      clearTimeout(pending.timer);
+      state.pendingDeletes.delete(key);
+      state.hiddenDemandIds.delete(key);
+      render();
+    });
+    pending.toastId = toast.id;
+    pending.timer = setTimeout(() => commitDelete(key), 6500);
+  }
+
+  async function commitDelete(key) {
+    const pending = state.pendingDeletes.get(key);
+    if (!pending) return;
+    state.pendingDeletes.delete(key);
+    if (pending.toastId) {
+      const toast = state.toasts.find((t) => t.id === pending.toastId);
+      if (toast) clearTimeout(toast.timer);
+      state.toasts = state.toasts.filter((t) => t.id !== pending.toastId);
+    }
     if (state.mode === 'demo') {
-      state.demands = state.demands.filter((x) => x.id !== d.id);
+      state.demands = state.demands.filter((d) => String(d.id) !== key);
+      state.hiddenDemandIds.delete(key);
       demoSave(); render(); return;
     }
-    const { error } = await state.supabase.from('demands').delete().eq('id', d.id);
-    if (error) alert('Não foi possível apagar: ' + error.message);
-    else loadRemoteQuiet();
+    const { error } = await state.supabase.from('demands').delete().eq('id', pending.demand.id);
+    state.hiddenDemandIds.delete(key);
+    if (error) {
+      render();
+      alert('Não foi possível apagar: ' + error.message);
+      loadRemoteQuiet();
+      return;
+    }
+    state.demands = state.demands.filter((d) => String(d.id) !== key);
+    render();
+    loadRemoteQuiet();
   }
 
   /* ---------------- Membros (admin) ---------------- */
@@ -279,23 +397,96 @@
   }
 
   /* ---------------- Render ---------------- */
-  function closeModal() { state.modal = null; state.editing = null; state.formDraft = null; render(); }
+  function closeModal() { state.modal = null; state.editing = null; state.formDraft = null; state.duplicating = false; render(); }
 
   function captureDemandForm() {
     const form = document.getElementById('demand-form');
     if (!form) return;
+    const get = (id) => {
+      const el = document.getElementById(id);
+      return el ? el.value : ((state.formDraft || {})[id] || '');
+    };
     state.formDraft = {
-      title: document.getElementById('f-title').value,
-      category: document.getElementById('f-category').value,
-      assignee: document.getElementById('f-assignee').value,
-      due_date: document.getElementById('f-due').value,
-      notes: document.getElementById('f-notes').value,
+      title: get('f-title'),
+      category: get('f-category'),
+      assignee_select: get('f-assignee-select'),
+      assignee_other: get('f-assignee-other'),
+      due_date: get('f-due'),
+      notes: get('f-notes'),
+    };
+  }
+
+  function normalizeText(value) {
+    return String(value || '').trim().toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  function memberByEmail(email) {
+    const wanted = normalizeText(email);
+    return state.members.find((m) => normalizeText(m.email) === wanted) || null;
+  }
+  // Valor inicial do select de responsável, preservando registros antigos
+  // que só têm o texto livre em `assignee`.
+  function initialAssigneeSelection(demand) {
+    if (!demand) return { select: '', other: '' };
+    if (demand.assignee_email) {
+      return { select: 'member:' + String(demand.assignee_email).toLowerCase(), other: '' };
+    }
+    const text = String(demand.assignee || '').trim();
+    if (!text) return { select: '', other: '' };
+    const matches = state.members.filter((m) =>
+      normalizeText(m.email) === normalizeText(text) ||
+      normalizeText(m.name) === normalizeText(text));
+    if (matches.length === 1) {
+      return { select: 'member:' + String(matches[0].email).toLowerCase(), other: '' };
+    }
+    return { select: '__other__', other: text };
+  }
+  function assigneeOptionsHtml(selected, demand) {
+    let options = '<option value=""' + (!selected ? ' selected' : '') +
+      '>Sem responsável</option>';
+    const known = new Set();
+    options += state.members.map((m) => {
+      const email = String(m.email || '').toLowerCase();
+      known.add(email);
+      const value = 'member:' + email;
+      const label = m.name ? m.name + ' — ' + email : email;
+      return '<option value="' + esc(value) + '"' +
+        (selected === value ? ' selected' : '') + '>' + esc(label) + '</option>';
+    }).join('');
+    // Responsável que saiu da lista continua selecionável ao editar/duplicar.
+    if (selected.startsWith('member:') && !known.has(selected.slice(7))) {
+      const label = (demand && demand.assignee) || selected.slice(7);
+      options += '<option value="' + esc(selected) + '" selected>' +
+        esc(label) + ' (fora da equipe)</option>';
+    }
+    options += '<option value="__other__"' +
+      (selected === '__other__' ? ' selected' : '') + '>Outro / equipe</option>';
+    return options;
+  }
+  function assigneeFromForm() {
+    const select = document.getElementById('f-assignee-select').value;
+    if (!select) return { assignee: null, assignee_email: null };
+    if (select === '__other__') {
+      const other = document.getElementById('f-assignee-other');
+      return { assignee: other && other.value.trim() ? other.value.trim() : null,
+        assignee_email: null };
+    }
+    const email = select.slice('member:'.length).toLowerCase();
+    const member = memberByEmail(email);
+    const editing = state.editing
+      ? state.demands.find((d) => String(d.id) === String(state.editing)) : null;
+    return {
+      assignee: member ? (member.name || member.email)
+        : ((state.formDraft && state.formDraft.assignee) ||
+           (editing && editing.assignee) || email),
+      assignee_email: email,
     };
   }
 
   function cardHtml(d, today) {
     const level = A.alertLevel(d, today);
     const write = canWrite();
+    const status = STATUSES[d.status] ? d.status : 'open';
     const history = [];
     if (d.created_by_name) history.push('Criada por ' + esc(d.created_by_name) +
       (d.created_at ? ' em ' + fmtDateTime(d.created_at) : ''));
@@ -303,18 +494,25 @@
       history.push('Concluída por ' + esc(d.completed_by_name) +
         (d.completed_at ? ' em ' + fmtDateTime(d.completed_at) : ''));
     }
+    const statusButtons = ['open', 'in_progress', 'waiting'].map((key) =>
+      '<button type="button" class="status-btn' + (status === key ? ' active' : '') +
+      '" data-act="set-status" data-status="' + key + '" data-id="' + esc(d.id) + '"' +
+      (status === key ? ' aria-pressed="true"' : '') + '>' + STATUSES[key] + '</button>').join('');
     return '<article class="card ' + level + (d.status === 'done' ? ' done' : '') + '">' +
       '<div class="meta"><span class="chip">' + esc(CATEGORIES[d.category] || d.category) + '</span>' +
+      '<span class="status-chip status-' + status + '">' + STATUSES[status] + '</span>' +
       '<span class="due ' + level + '">' + fmtDate(d.due_date) + ' · ' + esc(A.dueLabel(d, today)) + '</span>' +
       (d.priority === 'urgent' ? '<span class="urgent-tag">Urgente</span>' : '') + '</div>' +
       '<h3>' + esc(d.title) + '</h3>' +
       (d.assignee ? '<p class="assignee">👥 ' + esc(d.assignee) + '</p>' : '') +
       (d.notes ? '<p class="notes">' + esc(d.notes) + '</p>' : '') +
       (history.length ? '<p class="history">' + history.join(' · ') + '</p>' : '') +
-      (write ? '<div class="row">' +
+      (write ? '<div class="status-actions" aria-label="Alterar status">' + statusButtons + '</div>' +
+      '<div class="row">' +
         (d.status === 'done'
           ? '<button class="btn" data-act="reopen" data-id="' + esc(d.id) + '">Reabrir</button>'
           : '<button class="btn green" data-act="done" data-id="' + esc(d.id) + '">✓ Concluir</button>') +
+        '<button class="btn" data-act="duplicate" data-id="' + esc(d.id) + '">Duplicar</button>' +
         '<button class="btn" data-act="edit" data-id="' + esc(d.id) + '">Editar</button>' +
         '<button class="btn danger-ghost" data-act="delete" data-id="' + esc(d.id) + '">Apagar</button>' +
       '</div>' : '') +
@@ -329,8 +527,21 @@
     const catOptions = Object.keys(CATEGORIES).map((k) =>
       '<option value="' + k + '"' + (selectedCategory === k ? ' selected' : '') + '>' +
       CATEGORIES[k] + '</option>').join('');
+    const initialAssignee = initialAssigneeSelection(d);
+    const assigneeSelect = draft.assignee_select !== undefined
+      ? draft.assignee_select : initialAssignee.select;
+    const assigneeOther = draft.assignee_other !== undefined
+      ? draft.assignee_other : initialAssignee.other;
+    const dueValue = draft.due_date !== undefined ? draft.due_date : (d ? (d.due_date || '') : '');
+    const today = todaySP();
+    const quickDates = [
+      ['0', 'Hoje', today], ['1', 'Amanhã', A.addDaysISO(today, 1)],
+      ['7', 'Em 7 dias', A.addDaysISO(today, 7)], ['none', 'Sem prazo', ''],
+    ].map(([key, label, value]) =>
+      '<button type="button" class="quick-date' + (dueValue === value ? ' active' : '') +
+      '" data-quick-date="' + key + '">' + label + '</button>').join('');
     return '<div class="modal-back" data-act="backdrop"><div class="modal" role="dialog">' +
-      '<h2>' + (d ? 'Editar demanda' : 'Nova demanda') + '</h2>' +
+      '<h2>' + (d ? 'Editar demanda' : state.duplicating ? 'Duplicar demanda' : 'Nova demanda') + '</h2>' +
       '<form id="demand-form">' +
       '<div class="field"><label for="f-title">Demanda *</label>' +
       '<input id="f-title" required maxlength="160" value="' + v('title') + '" placeholder="Ex.: Levar material para a frente"></div>' +
@@ -341,10 +552,15 @@
         (state.formPriority === 'normal' ? 'sel-normal' : '') + '">Normal</button></div></div>' +
       '<div class="field"><label for="f-category">Categoria</label>' +
       '<select id="f-category">' + catOptions + '</select></div>' +
-      '<div class="field"><label for="f-assignee">Responsável / equipe</label>' +
-      '<input id="f-assignee" maxlength="80" value="' + v('assignee') + '"></div>' +
+      '<div class="field"><label for="f-assignee-select">Responsável / equipe</label>' +
+      '<select id="f-assignee-select">' + assigneeOptionsHtml(assigneeSelect, d) + '</select>' +
+      (assigneeSelect === '__other__'
+        ? '<input id="f-assignee-other" maxlength="80" value="' + esc(assigneeOther) +
+          '" placeholder="Nome da pessoa, equipe ou frente" style="margin-top:8px">'
+        : '') + '</div>' +
       '<div class="field"><label for="f-due">Prazo</label>' +
-      '<input id="f-due" type="date" value="' + v('due_date') + '"></div>' +
+      '<input id="f-due" type="date" value="' + esc(dueValue) + '">' +
+      '<div class="quick-dates">' + quickDates + '</div></div>' +
       '<div class="field"><label for="f-notes">Observação</label>' +
       '<textarea id="f-notes" rows="3" maxlength="600">' + v('notes') + '</textarea></div>' +
       '<div class="row"><button type="button" class="btn" data-act="close-modal">Cancelar</button>' +
@@ -424,13 +640,15 @@
       return;
     }
 
-    const sum = A.summarize(state.demands, today);
-    const band = A.alertBand(state.demands, today);
-    const next = A.nextDeadline(state.demands, today);
-    const list = A.filterDemands(state.demands, state.filter, today, state.search);
+    const demands = visibleDemands();
+    const identity = currentIdentity();
+    const sum = A.summarize(demands, today);
+    const band = A.alertBand(demands, today);
+    const next = A.nextDeadline(demands, today);
+    const list = A.filterDemands(demands, state.filter, today, state.search, identity);
     const counts = {};
     FILTERS.forEach(([key]) => {
-      counts[key] = A.filterDemands(state.demands, key, today, '').length;
+      counts[key] = A.filterDemands(demands, key, today, '', identity).length;
     });
 
     let html = '<main class="wrap">' +
@@ -492,6 +710,7 @@
     if (state.modal === 'form') html += formModalHtml();
     if (state.modal === 'members') html += membersModalHtml();
     if (state.modal === 'settings') html += settingsModalHtml();
+    html += toastsHtml();
     $app.innerHTML = html;
 
     const search = document.getElementById('search');
@@ -507,11 +726,13 @@
     const form = document.getElementById('demand-form');
     if (form) form.addEventListener('submit', (ev) => {
       ev.preventDefault();
+      const assignee = assigneeFromForm();
       saveDemand({
         title: document.getElementById('f-title').value.trim(),
         category: document.getElementById('f-category').value,
         priority: state.formPriority,
-        assignee: document.getElementById('f-assignee').value.trim() || null,
+        assignee: assignee.assignee,
+        assignee_email: assignee.assignee_email,
         due_date: document.getElementById('f-due').value || null,
         notes: document.getElementById('f-notes').value.trim() || null,
       });
@@ -532,7 +753,35 @@
     });
   }
 
+  document.addEventListener('change', (ev) => {
+    if (ev.target.id !== 'f-assignee-select') return;
+    captureDemandForm();
+    render();
+    const other = document.getElementById('f-assignee-other');
+    if (other) other.focus();
+  });
+
   document.addEventListener('click', async (ev) => {
+    const undoBtn = ev.target.closest('[data-undo]');
+    if (undoBtn) {
+      const toast = state.toasts.find((t) => t.id === undoBtn.dataset.undo);
+      if (toast && toast.undo) {
+        dismissToast(toast.id);
+        await toast.undo();
+      }
+      return;
+    }
+    const quickDateBtn = ev.target.closest('[data-quick-date]');
+    if (quickDateBtn) {
+      const due = document.getElementById('f-due');
+      if (due) {
+        due.value = quickDateBtn.dataset.quickDate === 'none'
+          ? '' : A.addDaysISO(todaySP(), Number(quickDateBtn.dataset.quickDate));
+        document.querySelectorAll('[data-quick-date]').forEach((button) =>
+          button.classList.toggle('active', button === quickDateBtn));
+      }
+      return;
+    }
     const filterBtn = ev.target.closest('[data-filter]');
     if (filterBtn) { state.filter = filterBtn.dataset.filter; render(); return; }
     const prioBtn = ev.target.closest('[data-priority]');
@@ -550,12 +799,29 @@
     const act = btn.dataset.act;
     const id = btn.dataset.id;
     const demand = state.demands.find((d) => String(d.id) === String(id));
-    if (act === 'new') { state.editing = null; state.formPriority = 'normal'; state.formDraft = null; state.modal = 'form'; render(); }
-    else if (act === 'edit' && demand) {
-      state.editing = demand.id; state.formPriority = demand.priority; state.formDraft = null; state.modal = 'form'; render();
+    if (act === 'new') {
+      state.editing = null; state.formPriority = 'normal'; state.formDraft = null;
+      state.duplicating = false; state.modal = 'form'; render();
     }
-    else if (act === 'done' || act === 'reopen') { if (demand) toggleDone(demand); }
-    else if (act === 'delete') { if (demand) deleteDemand(demand); }
+    else if (act === 'edit' && demand) {
+      state.editing = demand.id; state.formPriority = demand.priority;
+      state.formDraft = null; state.duplicating = false; state.modal = 'form'; render();
+    }
+    else if (act === 'duplicate' && demand) {
+      const assignee = initialAssigneeSelection(demand);
+      state.editing = null; state.duplicating = true; state.formPriority = demand.priority;
+      state.formDraft = {
+        title: demand.title || '', category: demand.category || 'outro',
+        assignee: demand.assignee || '', assignee_select: assignee.select,
+        assignee_other: assignee.other, due_date: demand.due_date || '',
+        notes: demand.notes || '',
+      };
+      state.modal = 'form'; render();
+    }
+    else if (act === 'set-status' && demand) setDemandStatus(demand, btn.dataset.status);
+    else if (act === 'done' && demand) setDemandStatus(demand, 'done');
+    else if (act === 'reopen' && demand) setDemandStatus(demand, 'open');
+    else if (act === 'delete' && demand) scheduleDelete(demand);
     else if (act === 'open-members') { state.modal = 'members'; render(); }
     else if (act === 'open-settings') { state.modal = 'settings'; render(); }
     else if (act === 'close-modal') closeModal();
@@ -580,7 +846,8 @@
   if (state.mode === 'demo') {
     const saved = demoLoad();
     state.role = saved.role || 'admin';
-    state.demands = saved.demands || [];
+    state.demands = (saved.demands || []).map((d) =>
+      Object.assign({ assignee_email: null }, d));
     state.members = saved.members || [];
     state.loading = false;
     render();

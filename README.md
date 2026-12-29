@@ -19,6 +19,19 @@ os papéis, mas os dados ficam só naquele aparelho e **não sincronizam**.
 
 Quem não está na lista de acesso não lê nada, mesmo logado com Google.
 
+## Uso diário
+
+- Responsável pode ser escolhido da lista da equipe (grava nome + e-mail),
+  ficar sem responsável ou ser texto livre em **Outro / equipe** (frente,
+  equipe ou pessoa ainda não cadastrada). O filtro **Minhas** mostra as
+  demandas não concluídas da pessoa logada.
+- Status: **Aberta**, **Em andamento**, **Aguardando** e **Concluída**.
+  Os três primeiros contam como abertas nos filtros, contadores e alertas.
+- O formulário tem prazos rápidos (Hoje, Amanhã, Em 7 dias, Sem prazo),
+  cada card pode ser duplicado para uma nova demanda editável, e concluir,
+  mudar status ou apagar mostra **Desfazer** por alguns segundos. Ao apagar,
+  a exclusão real só acontece depois dessa janela.
+
 ## Alertas
 
 - Faixa vermelha **Não esquecer**: atrasadas, de hoje e em janela de alerta.
@@ -26,6 +39,15 @@ Quem não está na lista de acesso não lê nada, mesmo logado com Google.
 - Contadores de atrasadas, urgentes abertas e vencem hoje; próximo prazo no topo.
 - Push (depois de ligado, ver abaixo): **17h** avisa as demandas de amanhã;
   **7h** avisa as de hoje + urgentes atrasadas (America/Sao_Paulo).
+  Demandas **em andamento** e **aguardando** entram nos alertas como abertas.
+
+## Atualizar um quadro que já está no ar
+
+Antes de publicar a versão com responsável da equipe e novos status, rode a
+migração `09-pacote-essencial.sql` entregue ao administrador no SQL Editor
+(ela adiciona `assignee_email`, aceita os novos status e atualiza a leitura
+dos alertas das 17h/7h). Depois publique o site e atualize/republique a Edge
+Function `push-alerts`, para o push também enxergar os novos status.
 
 ## Publicação — passo a passo
 
