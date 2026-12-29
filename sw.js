@@ -1,6 +1,6 @@
 /* Service worker: cache do app (PWA) + exibição de notificações push.
    O envio do push depende da Edge Function agendada (ver README). */
-const CACHE = 'quadro-demandas-v5';
+const CACHE = 'quadro-demandas-v6';
 const ASSETS = [
   '.', 'index.html', 'styles.css?v=20261229-3', 'app.js?v=20261229-3', 'alerts.js?v=20261229-3', 'config.js?v=20261229-3',
   'manifest.webmanifest', 'icons/icon.svg', 'privacidade.html', 'termos.html',
@@ -38,9 +38,9 @@ self.addEventListener('push', (event) => {
   try { data = Object.assign(data, event.data ? event.data.json() : {}); } catch (e) { /* texto puro */ }
   event.waitUntil(self.registration.showNotification(data.title, {
     body: data.body,
-    icon: 'icons/icon.svg',
-    badge: 'icons/icon.svg',
     tag: data.tag || 'quadro-demandas',
+    renotify: true,
+    vibrate: [200, 100, 200],
     data: { url: data.url || '.' },
   }));
 });
