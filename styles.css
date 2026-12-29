@@ -1,0 +1,104 @@
+:root{
+  --bg:#141414; --panel:#1e1e1e; --panel2:#262626; --line:#333;
+  --text:#f2f2f2; --muted:#a8a8a8; --yellow:#f5c518; --red:#ff5a5a;
+  --red-bg:rgba(255,60,60,.14); --green:#2fbf71; --green-dark:#12351f;
+  --radius:16px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+button{font:inherit;cursor:pointer}
+input,select,textarea{font:inherit}
+.wrap{max-width:1100px;margin:0 auto;padding:18px 16px 90px}
+h1.title{color:var(--yellow);text-transform:uppercase;letter-spacing:.18em;
+  font-size:clamp(18px,3.4vw,26px);margin:6px 0 2px;font-weight:800}
+.date-line{color:var(--muted);margin:0 0 14px}
+.topbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);
+  border-radius:999px;padding:8px 14px;font-weight:600}
+.btn:hover{border-color:#555}
+.btn.primary{background:var(--yellow);color:#141414;border-color:var(--yellow)}
+.btn.green{background:var(--green);color:#06280f;border-color:var(--green)}
+.btn.danger-ghost{background:transparent;border-color:transparent;color:var(--red)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.demo-banner{background:#3a2f05;border:1px solid var(--yellow);color:#ffe27a;
+  border-radius:12px;padding:10px 14px;margin:12px 0;font-weight:600}
+.sync-line{color:var(--muted);font-size:14px;margin:8px 0}
+.sync-line b{color:var(--green)}
+.counters{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+.counter{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.counter .num{font-size:34px;font-weight:800;color:var(--red);line-height:1}
+.counter .num.yellow{color:var(--yellow)}
+.counter .lbl{text-transform:uppercase;letter-spacing:.12em;color:var(--muted);
+  font-size:12px;margin-top:6px;font-weight:700}
+.next-deadline{color:var(--muted);margin:4px 0 12px}
+.next-deadline b{color:var(--text)}
+.alert-band{background:var(--red-bg);border:1px solid rgba(255,90,90,.55);
+  border-radius:var(--radius);padding:14px 16px;margin:12px 0}
+.alert-band h2{color:var(--red);text-transform:uppercase;letter-spacing:.14em;
+  font-size:16px;margin:0 0 10px}
+.alert-band ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.alert-band li{color:#ffd9d9}
+.alert-band li b{color:#fff}
+.urgent-tag{color:var(--red);font-weight:800;text-transform:uppercase;font-size:12px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 6px}
+.pill{border:1px solid var(--line);background:var(--panel2);color:var(--text);
+  border-radius:999px;padding:8px 14px;font-weight:600}
+.pill.active{background:var(--yellow);color:#141414;border-color:var(--yellow)}
+.search{width:100%;margin:10px 0;padding:11px 14px;border-radius:12px;
+  border:1px solid var(--line);background:var(--panel);color:var(--text)}
+.section-title{text-transform:uppercase;letter-spacing:.14em;font-size:15px;margin:20px 0 10px}
+.section-title span{color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:760px){.grid{grid-template-columns:1fr 1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-left:5px solid #555;
+  border-radius:var(--radius);padding:14px 16px}
+.card.overdue,.card.today{border-left-color:var(--red)}
+.card.soon{border-left-color:var(--yellow)}
+.card.done{opacity:.65}
+.card .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;
+  font-size:12px;color:var(--muted);font-weight:700}
+.due{font-weight:800;font-size:14px}
+.due.overdue,.due.today{color:var(--red)}
+.due.soon{color:var(--yellow)}
+.due.none{color:var(--muted)}
+.card h3{margin:2px 0 4px;font-size:19px}
+.assignee{color:var(--muted);margin:2px 0}
+.notes{color:#d8d8d8;margin:6px 0;white-space:pre-wrap}
+.history{color:var(--muted);font-size:13px;margin:6px 0}
+.card .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.empty{color:var(--muted);border:1px dashed var(--line);border-radius:var(--radius);
+  padding:22px;text-align:center;margin:14px 0}
+.fab{position:fixed;right:18px;bottom:18px;z-index:20;background:var(--yellow);
+  color:#141414;border:0;border-radius:999px;padding:15px 20px;font-weight:800;
+  box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.modal-back{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:30;
+  display:flex;align-items:flex-end;justify-content:center;padding:0}
+@media(min-width:700px){.modal-back{align-items:center;padding:20px}}
+.modal{background:var(--panel);border:1px solid var(--line);width:100%;max-width:560px;
+  max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:20px}
+@media(min-width:700px){.modal{border-radius:18px}}
+.modal h2{margin:0 0 14px}
+.field{margin:12px 0}
+.field label{display:block;color:var(--muted);font-weight:700;margin-bottom:5px;font-size:14px}
+.field input,.field select,.field textarea{width:100%;padding:11px 12px;border-radius:10px;
+  border:1px solid var(--line);background:#171717;color:var(--text)}
+.seg{display:flex;gap:8px}
+.seg button{flex:1;border:1px solid var(--line);background:var(--panel2);color:var(--text);
+  border-radius:10px;padding:11px;font-weight:800}
+.seg button.sel-urgent{background:var(--red);color:#2b0505;border-color:var(--red)}
+.seg button.sel-normal{background:var(--yellow);color:#141414;border-color:var(--yellow)}
+.modal .row{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.member-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;
+  border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.member-row select{background:#171717;color:var(--text);border:1px solid var(--line);
+  border-radius:8px;padding:7px}
+.center-screen{min-height:80vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.login-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;
+  padding:28px;max-width:420px;width:100%;text-align:center}
+.login-card p{color:var(--muted)}
+.small{font-size:13px;color:var(--muted)}
+.error{background:var(--red-bg);border:1px solid var(--red);color:#ffd9d9;
+  border-radius:12px;padding:10px 14px;margin:12px 0}

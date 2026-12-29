@@ -1,0 +1,101 @@
+# Quadro de Demandas — versão pública compartilhada
+
+Site/PWA para a equipe usar o mesmo quadro no PC e no celular, com login
+próprio (Google), lista de acesso por e-mail e sincronização em tempo real
+via Supabase. Quem entra vê e mexe nos **mesmos dados** — diferente de link
+público de cópia, aqui não existe uma cópia por pessoa.
+
+Enquanto o Supabase não estiver configurado no `config.js`, o app abre em
+**modo demonstração** (aviso amarelo na tela): serve para testar o visual e
+os papéis, mas os dados ficam só naquele aparelho e **não sincronizam**.
+
+## Papéis
+
+| Papel | Pode |
+|---|---|
+| **Admin** | Tudo, incluindo gerenciar a lista de acesso (tela 👥 Equipe) |
+| **Membro** | Adicionar, editar, concluir, reabrir e apagar demandas |
+| **Visualizador** | Só acompanhar (a trava vale no banco, via RLS — nem request direto escreve) |
+
+Quem não está na lista de acesso não lê nada, mesmo logado com Google.
+
+## Alertas
+
+- Faixa vermelha **Não esquecer**: atrasadas, de hoje e em janela de alerta.
+- **Urgente** entra em alerta 3 dias antes do prazo; **normal**, 1 dia antes.
+- Contadores de atrasadas, urgentes abertas e vencem hoje; próximo prazo no topo.
+- Push (depois de ligado, ver abaixo): **17h** avisa as demandas de amanhã;
+  **7h** avisa as de hoje + urgentes atrasadas (America/Sao_Paulo).
+
+## Publicação — passo a passo
+
+### 1. Criar o projeto no Supabase (só o dono da conta pode fazer)
+
+1. Acesse <https://supabase.com>, crie um projeto (plano gratuito serve).
+2. Em **SQL Editor**, rode o conteúdo de `supabase/schema.sql`.
+3. Ainda no SQL Editor, rode o trecho comentado no fim do `schema.sql`
+   trocando pelo e-mail Google do administrador (primeiro admin).
+4. Opcional: rode `supabase/seed-demandas-atuais.sql` para começar com as
+   demandas que já estavam no quadro interno (uma única vez).
+
+### 2. Ativar o login Google (só o dono da conta pode fazer)
+
+1. No Supabase: **Authentication → Providers → Google** → ativar.
+2. Crie as credenciais OAuth no Google Cloud Console seguindo o link que o
+   próprio Supabase mostra, e cole Client ID/Secret lá.
+3. Em **Authentication → URL Configuration**, cadastre a URL pública do site
+   (passo 4) como *Site URL* e nas *Redirect URLs*.
+
+### 3. Preencher o `config.js`
+
+Em **Project Settings → API**, copie a **Project URL** e a **anon public key**
+e preencha no arquivo `config.js`. A anon key é pública; quem protege os
+dados são as políticas RLS do `schema.sql`.
+
+### 4. Publicar no GitHub Pages (só o dono da conta pode fazer)
+
+1. Crie um repositório no GitHub e envie os arquivos desta pasta
+   (sem a pasta `tests/` e `tools/`, se quiser — não são necessárias no ar).
+2. No repositório: **Settings → Pages → Deploy from a branch** (branch
+   principal, pasta raiz).
+3. A URL gerada é o link da equipe. Volte ao passo 2.3 e cadastre essa URL
+   no Supabase, senão o login Google não retorna para o site.
+4. No celular, abrir o link e usar **Adicionar à tela inicial** instala o PWA.
+
+### 5. Cadastrar a equipe
+
+Entrar no site com a conta do admin → botão **👥 Equipe** → adicionar o
+e-mail Google de cada pessoa com o papel certo. A pessoa só consegue entrar
+depois de cadastrada.
+
+## Ligar as notificações push (etapa separada)
+
+A estrutura já está pronta (permissão no aparelho, inscrição salva na tabela
+`push_subscriptions`, service worker exibindo, Edge Function
+`supabase/functions/push-alerts`). **Nenhum push é enviado até concluir:**
+
+1. Gerar o par de chaves VAPID (ex.: `npx web-push generate-vapid-keys`).
+2. Colocar a chave **pública** em `vapidPublicKey` no `config.js` e republicar.
+3. Publicar a função: `supabase functions deploy push-alerts` (Supabase CLI).
+4. Cadastrar os segredos: `supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:seu-email`.
+5. Rodar `supabase/push-cron.sql` (trocar projeto/chave) para agendar
+   7h e 17h de São Paulo (10h e 20h UTC).
+6. Cada pessoa abre o site instalado e toca em
+   **⚙️ Configurações → Ativar notificações neste aparelho**.
+
+## Desenvolvimento e testes
+
+- Abrir `index.html` por um servidor local (ex.: `npx serve .`) roda a demo.
+- `node tests/run-tests.js` — regras de alerta/prazo + tela nos três papéis
+  (precisa de jsdom: `npm install --no-save jsdom`).
+- `node tools/build-single.js [saida.html]` — gera o HTML único de teste da demo.
+
+## O que só o dono pode fazer (pendências para sincronizar de verdade)
+
+1. Criar o projeto no Supabase e rodar o SQL (incluindo o primeiro admin).
+2. Criar/ativar as credenciais de login Google e cadastrar as URLs de retorno.
+3. Informar a Project URL + anon key para preencher o `config.js`
+   (ou preencher direto).
+4. Escolher/criar o repositório GitHub e ativar o GitHub Pages.
+5. Passar os e-mails Google da equipe e o papel de cada um.
+6. (Push) Gerar as chaves VAPID e autorizar o deploy/agendamento da função.
