@@ -191,9 +191,14 @@
 
   // filter: abertas | minhas | urgentes | atrasadas | hoje | proximos7 | concluidas
   // identity (opcional): { email, name } da pessoa logada, para "minhas".
-  function filterDemands(demands, filter, today, search, identity) {
+  // category (opcional): 'todos' (ou vazio) mostra tudo junto; um valor de
+  // categoria (ferias, material…) combina com a aba e com a busca.
+  function filterDemands(demands, filter, today, search, identity, category) {
     const q = String(search || '').trim().toLowerCase();
     let list = demands.slice();
+    if (category && category !== 'todos') {
+      list = list.filter((d) => d.category === category);
+    }
     if (filter === 'concluidas') list = list.filter((d) => d.status === 'done');
     else list = list.filter(isOpen);
     if (filter === 'minhas') list = list.filter((d) => isMine(d, identity));

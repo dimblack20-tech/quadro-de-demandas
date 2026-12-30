@@ -19,11 +19,14 @@
     ['atrasadas', 'Atrasadas'], ['hoje', 'Hoje'],
     ['proximos7', 'Próximos 7 dias'], ['concluidas', 'Concluídas'],
   ];
+  // Segunda fileira: TODOS (tudo junto, padrão) + cada categoria do
+  // formulário. Combina com a aba atual e com a busca, sem misturar.
+  const CATEGORY_FILTERS = [['todos', 'TODOS']].concat(Object.entries(CATEGORIES));
 
   const state = {
     mode: DEMO ? 'demo' : 'supabase',
     supabase: null, user: null, role: null, member: null,
-    demands: [], members: [], filter: 'abertas', search: '',
+    demands: [], members: [], filter: 'abertas', category: 'todos', search: '',
     loading: true, error: '', blocked: false, realtimeOn: false,
     modal: null, // 'form' | 'members' | 'settings'
     editing: null, formPriority: 'normal', formDraft: null, duplicating: false,
@@ -835,10 +838,18 @@
     const band = A.alertBand(demands, today);
     const nextInfo = A.nextDeadlineInfo(demands, today);
     const next = nextInfo ? nextInfo.demand : null;
-    const list = A.filterDemands(demands, state.filter, today, state.search, identity);
+    const list = A.filterDemands(demands, state.filter, today, state.search,
+      identity, state.category);
     const counts = {};
     FILTERS.forEach(([key]) => {
       counts[key] = A.filterDemands(demands, key, today, '', identity).length;
+    });
+    // Contador de cada categoria dentro da aba atual (TODOS = total da aba),
+    // para a fileira acompanhar a aba escolhida. Busca não entra, igual às abas.
+    const categoryCounts = {};
+    CATEGORY_FILTERS.forEach(([key]) => {
+      categoryCounts[key] = A.filterDemands(demands, state.filter, today, '',
+        identity, key).length;
     });
 
     let html = '<main class="wrap">' +
@@ -891,14 +902,34 @@
       '<button class="pill' + (state.filter === key ? ' active' : '') +
       '" data-filter="' + key + '">' + label + ' (' + counts[key] + ')</button>').join('') +
       '</nav>' +
+      '<nav class="filters categories" aria-label="Filtrar por categoria">' +
+      CATEGORY_FILTERS.map(([key, label]) =>
+        '<button class="pill cat-pill' + (state.category === key ? ' active' : '') +
+        '" data-category="' + key + '" aria-pressed="' +
+        (state.category === key) + '">' + label + ' (' +
+        categoryCounts[key] + ')</button>').join('') +
+      '</nav>' +
       '<input class="search" id="search" type="search" placeholder="Buscar demanda, solicitante…" value="' +
       esc(state.search) + '">';
 
     const sectionLabel = FILTERS.find(([k]) => k === state.filter)[1];
-    html += '<h2 class="section-title">' + sectionLabel + ' <span>' + list.length + '</span></h2>';
-    html += list.length
-      ? '<section class="grid">' + list.map((d) => cardHtml(d, today)).join('') + '</section>'
-      : '<div class="empty">Nenhuma demanda aqui.</div>';
+    const categoryLabel = state.category !== 'todos' ? CATEGORIES[state.category] : '';
+    html += '<h2 class="section-title">' + sectionLabel +
+      (categoryLabel ? ' · ' + categoryLabel : '') +
+      ' <span>' + list.length + '</span></h2>';
+    if (list.length) {
+      html += '<section class="grid">' +
+        list.map((d) => cardHtml(d, today)).join('') + '</section>';
+    } else if (categoryLabel || state.search.trim()) {
+      html += '<div class="empty">Nenhuma demanda' +
+        (categoryLabel ? ' de ' + esc(categoryLabel) : '') +
+        ' em ' + esc(sectionLabel) +
+        (state.search.trim() ? ' para essa busca' : '') + '.' +
+        (categoryLabel ? ' Toque em <b>TODOS</b> para ver tudo junto.' : '') +
+        '</div>';
+    } else {
+      html += '<div class="empty">Nenhuma demanda aqui.</div>';
+    }
 
     if (!canWrite()) {
       html += '<p class="small" style="margin-top:14px">Você está como visualizador: pode acompanhar o quadro, sem alterar nada.</p>';
@@ -1006,7 +1037,23 @@
       return;
     }
     const filterBtn = ev.target.closest('[data-filter]');
-    if (filterBtn) { state.filter = filterBtn.dataset.filter; render(); return; }
+    if (filterBtn) {
+      state.filter = filterBtn.dataset.filter; // mantém a categoria escolhida
+      render();
+      const again = document.querySelector(
+        '[data-filter="' + state.filter + '"]');
+      if (again) again.focus();
+      return;
+    }
+    const categoryBtn = ev.target.closest('[data-category]');
+    if (categoryBtn) {
+      state.category = categoryBtn.dataset.category; // mantém a aba atual
+      render();
+      const again = document.querySelector(
+        '[data-category="' + state.category + '"]');
+      if (again) again.focus();
+      return;
+    }
     const prioBtn = ev.target.closest('[data-priority]');
     if (prioBtn) {
       state.formPriority = prioBtn.dataset.priority;

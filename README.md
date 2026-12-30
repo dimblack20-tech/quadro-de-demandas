@@ -42,6 +42,17 @@ Quem não está na lista de acesso não lê nada, mesmo logado com Google.
   branco para preencher. Fora da categoria Férias, as duas datas são limpas.
 - Status: **Aberta**, **Em andamento**, **Aguardando** e **Concluída**.
   Os três primeiros contam como abertas nos filtros, contadores e alertas.
+- **Abas de categoria:** embaixo das abas principais (Abertas, Minhas,
+  Urgentes, Atrasadas, Hoje, Próximos 7 dias, Concluídas) há uma segunda
+  fileira com **TODOS** (tudo junto, é o padrão) e cada categoria do
+  formulário — Férias, Manutenção de veículo, Equipe/frente, Material,
+  Administrativo e Outro — para não ficar tudo misturado. A categoria
+  **combina** com a aba atual e com a busca (ex.: Abertas + Material,
+  Hoje + Férias): trocar de aba mantém a categoria e vice-versa, e o
+  contador de cada categoria é o total dela **dentro da aba atual**
+  (TODOS = total da aba). O título da lista mostra a combinação
+  (ex.: “Abertas · Material”). No celular a fileira rola para o lado.
+  O Modo TV não muda: continua mostrando tudo agrupado.
 - Filtros sem repetir a mesma demanda entre as abas de prazo: **Hoje**
   mostra o que vence hoje (ou início/retorno de férias hoje), **Atrasadas**
   mostra o que já venceu e **Próximos 7 dias** mostra só o próximo evento
