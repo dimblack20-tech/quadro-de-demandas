@@ -43,17 +43,13 @@
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   }
 
-  // "Minhas demandas": assignee_email é a fonte confiável. Em registros
-  // antigos (sem assignee_email), aceita o texto livre igual ao e-mail ou
-  // ao nome da pessoa logada.
+  // "Minhas demandas": as que EU cadastrei (created_by_email é quem estava
+  // logado ao criar). O campo `assignee` guarda o SOLICITANTE (texto livre,
+  // ex.: quem pediu a demanda) e não define o filtro.
   function isMine(demand, identity) {
     if (!isOpen(demand) || !identity) return false;
     const email = normalizeIdentity(identity.email);
-    const assigneeEmail = normalizeIdentity(demand.assignee_email);
-    if (assigneeEmail) return !!email && assigneeEmail === email;
-    const assignee = normalizeIdentity(demand.assignee);
-    if (!assignee) return false;
-    return assignee === email || assignee === normalizeIdentity(identity.name);
+    return !!email && normalizeIdentity(demand.created_by_email) === email;
   }
 
   function addDaysISO(isoDate, days) {
@@ -121,7 +117,8 @@
     }
     if (q) {
       list = list.filter((d) =>
-        [d.title, d.assignee, d.assignee_email, d.notes, d.category]
+        // assignee = solicitante (texto livre); busca também por quem criou.
+        [d.title, d.assignee, d.created_by_name, d.created_by_email, d.notes, d.category]
           .filter(Boolean).join(' ').toLowerCase().includes(q));
     }
     return list.sort((a, b) => compareDemands(a, b, today));

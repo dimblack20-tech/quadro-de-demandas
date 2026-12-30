@@ -21,10 +21,12 @@ Quem não está na lista de acesso não lê nada, mesmo logado com Google.
 
 ## Uso diário
 
-- Responsável pode ser escolhido da lista da equipe (grava nome + e-mail),
-  ficar sem responsável ou ser texto livre em **Outro / equipe** (frente,
-  equipe ou pessoa ainda não cadastrada). O filtro **Minhas** mostra as
-  demandas não concluídas da pessoa logada.
+- **Solicitante** é texto livre: quem pediu a demanda (ex.: um gestor, o
+  engenheiro da obra), digitado ao cadastrar/editar e mostrado no card como
+  “Solicitante: <nome>”. Quem **cadastrou** fica registrado automaticamente
+  pelo login (histórico “Criada por …” e aviso “Adicionada por …”). O filtro
+  **Minhas** mostra as demandas não concluídas **cadastradas pela pessoa
+  logada**.
 - Status: **Aberta**, **Em andamento**, **Aguardando** e **Concluída**.
   Os três primeiros contam como abertas nos filtros, contadores e alertas.
 - O formulário tem prazos rápidos (Hoje, Amanhã, Em 7 dias, Sem prazo),
@@ -39,7 +41,7 @@ visualizador e demonstração). Abre em tela cheia quando o navegador permite,
 com letras grandes e **somente leitura** — sem botões de editar/concluir/
 apagar. Mostra relógio e data (America/Sao_Paulo), contadores e as demandas
 não concluídas agrupadas: **urgentes e atrasadas** em destaque vermelho,
-**hoje**, **amanhã** e **próximas**, com responsável, prazo relativo e selo
+**hoje**, **amanhã** e **próximas**, com solicitante, prazo relativo e selo
 de status. Atualiza sozinho pelo Realtime (demanda criada/concluída no
 celular reflete na TV sem recarregar); se houver muitas demandas, alterna as
 páginas a cada 10 segundos com indicador. Sai pelo botão **✕ Sair do Modo
@@ -56,7 +58,7 @@ Ideal para deixar aberto no monitor/TV da sala substituindo a lousa.
   Demandas **em andamento** e **aguardando** entram nos alertas como abertas.
 - **Nova demanda:** ao cadastrar uma demanda (duplicar também conta), todos
   os aparelhos com notificações ativadas recebem na hora o aviso
-  “Nova demanda no Quadro”, com título, responsável, prazo e quem adicionou
+  “Nova demanda no Quadro”, com título, solicitante, prazo e quem adicionou
   — inclusive o aparelho de quem criou. Editar uma demanda existente não
   gera esse aviso. Cada pessoa precisa ativar as notificações no próprio
   aparelho (**⚙️ Configurações → Ativar notificações neste aparelho**);
@@ -64,11 +66,11 @@ Ideal para deixar aberto no monitor/TV da sala substituindo a lousa.
 
 ## Atualizar um quadro que já está no ar
 
-Antes de publicar a versão com responsável da equipe e novos status, rode a
-migração `09-pacote-essencial.sql` entregue ao administrador no SQL Editor
-(ela adiciona `assignee_email`, aceita os novos status e atualiza a leitura
-dos alertas das 17h/7h). Depois publique o site e atualize/republique a Edge
-Function `push-alerts`, para o push também enxergar os novos status.
+A troca de “Responsável/equipe” por **Solicitante** não precisa de migração:
+o texto livre reaproveita a coluna existente e demandas antigas passam a
+exibir o valor atual do campo como solicitante. Para o aviso push mostrar
+“Solicitante: <nome>”, publique o site atualizado e **republique a Edge
+Function `push-alerts`** com o código atual.
 
 Para ligar o aviso de **nova demanda** num quadro que já está no ar, não
 precisa de SQL novo: publique o site atualizado e **republique a Edge

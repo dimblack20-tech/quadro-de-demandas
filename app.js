@@ -78,10 +78,14 @@
   /* ---------------- Modo demonstração (local) ---------------- */
   const DEMO_KEY = 'qd-demo-v1';
   function demoSeed() {
-    const mk = (id, title, assignee, category, due, priority, notes, status, assigneeEmail) => ({
-      id, title, assignee, assignee_email: assigneeEmail || null, category,
+    // assignee guarda o SOLICITANTE (texto livre); created_by_* é quem
+    // cadastrou (na demo, o papel correspondente, para o filtro Minhas).
+    const mk = (id, title, requester, category, due, priority, notes, status, creator) => ({
+      id, title, assignee: requester, assignee_email: null, category,
       due_date: due, priority, notes: notes || null,
-      status: status || 'open', created_by_name: 'Demonstração', created_by_email: null,
+      status: status || 'open',
+      created_by_name: creator ? creator.name : 'Demonstração',
+      created_by_email: creator ? creator.email : null,
       created_at: new Date().toISOString(),
       completed_by_name: status === 'done' ? 'Demonstração' : null,
       completed_by_email: status === 'done' ? 'admin@exemplo.com' : null,
@@ -93,12 +97,15 @@
       return d.toISOString().slice(0, 10);
     };
     return [
-      mk('d1', 'Férias', 'Admin (demo)', 'ferias', emDias(7), 'normal',
-        'Retorno em 20 dias', 'open', 'admin@exemplo.com'),
-      mk('d2', 'Manutenção do caminhão', 'Membro (demo)', 'manutencao', emDias(1),
-        'urgent', null, 'in_progress', 'membro@exemplo.com'),
-      mk('d3', 'Equipe em outro local', 'Equipe de exemplo', 'equipe', emDias(3),
-        'normal', null, 'waiting'),
+      mk('d1', 'Férias', 'Gestor da obra', 'ferias', emDias(7), 'normal',
+        'Retorno em 20 dias', 'open',
+        { name: 'Admin (demo)', email: 'admin@exemplo.com' }),
+      mk('d2', 'Manutenção do caminhão', 'Encarregado da frente', 'manutencao', emDias(1),
+        'urgent', null, 'in_progress',
+        { name: 'Membro (demo)', email: 'membro@exemplo.com' }),
+      mk('d3', 'Equipe em outro local', 'Engenheiro da obra', 'equipe', emDias(3),
+        'normal', null, 'waiting',
+        { name: 'Membro (demo)', email: 'membro@exemplo.com' }),
     ];
   }
   function demoLoad() {
@@ -521,7 +528,7 @@
         ? '<span class="status-chip status-' + status + '">' + STATUSES[status] + '</span>' : '') +
       '<span class="tv-due' + (groupKey === 'critical' ? ' critical' : '') + '">' +
         esc(due.charAt(0).toUpperCase() + due.slice(1)) + '</span>' +
-      (d.assignee ? '<span class="tv-assignee">👥 ' + esc(d.assignee) + '</span>' : '') +
+      (d.assignee ? '<span class="tv-assignee">Solicitante: ' + esc(d.assignee) + '</span>' : '') +
       '</div></article>';
   }
 
@@ -580,77 +587,9 @@
     state.formDraft = {
       title: get('f-title'),
       category: get('f-category'),
-      assignee_select: get('f-assignee-select'),
-      assignee_other: get('f-assignee-other'),
+      assignee: get('f-requester'),
       due_date: get('f-due'),
       notes: get('f-notes'),
-    };
-  }
-
-  function normalizeText(value) {
-    return String(value || '').trim().toLowerCase()
-      .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  }
-  function memberByEmail(email) {
-    const wanted = normalizeText(email);
-    return state.members.find((m) => normalizeText(m.email) === wanted) || null;
-  }
-  // Valor inicial do select de responsável, preservando registros antigos
-  // que só têm o texto livre em `assignee`.
-  function initialAssigneeSelection(demand) {
-    if (!demand) return { select: '', other: '' };
-    if (demand.assignee_email) {
-      return { select: 'member:' + String(demand.assignee_email).toLowerCase(), other: '' };
-    }
-    const text = String(demand.assignee || '').trim();
-    if (!text) return { select: '', other: '' };
-    const matches = state.members.filter((m) =>
-      normalizeText(m.email) === normalizeText(text) ||
-      normalizeText(m.name) === normalizeText(text));
-    if (matches.length === 1) {
-      return { select: 'member:' + String(matches[0].email).toLowerCase(), other: '' };
-    }
-    return { select: '__other__', other: text };
-  }
-  function assigneeOptionsHtml(selected, demand) {
-    let options = '<option value=""' + (!selected ? ' selected' : '') +
-      '>Sem responsável</option>';
-    const known = new Set();
-    options += state.members.map((m) => {
-      const email = String(m.email || '').toLowerCase();
-      known.add(email);
-      const value = 'member:' + email;
-      const label = m.name ? m.name + ' — ' + email : email;
-      return '<option value="' + esc(value) + '"' +
-        (selected === value ? ' selected' : '') + '>' + esc(label) + '</option>';
-    }).join('');
-    // Responsável que saiu da lista continua selecionável ao editar/duplicar.
-    if (selected.startsWith('member:') && !known.has(selected.slice(7))) {
-      const label = (demand && demand.assignee) || selected.slice(7);
-      options += '<option value="' + esc(selected) + '" selected>' +
-        esc(label) + ' (fora da equipe)</option>';
-    }
-    options += '<option value="__other__"' +
-      (selected === '__other__' ? ' selected' : '') + '>Outro / equipe</option>';
-    return options;
-  }
-  function assigneeFromForm() {
-    const select = document.getElementById('f-assignee-select').value;
-    if (!select) return { assignee: null, assignee_email: null };
-    if (select === '__other__') {
-      const other = document.getElementById('f-assignee-other');
-      return { assignee: other && other.value.trim() ? other.value.trim() : null,
-        assignee_email: null };
-    }
-    const email = select.slice('member:'.length).toLowerCase();
-    const member = memberByEmail(email);
-    const editing = state.editing
-      ? state.demands.find((d) => String(d.id) === String(state.editing)) : null;
-    return {
-      assignee: member ? (member.name || member.email)
-        : ((state.formDraft && state.formDraft.assignee) ||
-           (editing && editing.assignee) || email),
-      assignee_email: email,
     };
   }
 
@@ -675,7 +614,7 @@
       '<span class="due ' + level + '">' + fmtDate(d.due_date) + ' · ' + esc(A.dueLabel(d, today)) + '</span>' +
       (d.priority === 'urgent' ? '<span class="urgent-tag">Urgente</span>' : '') + '</div>' +
       '<h3>' + esc(d.title) + '</h3>' +
-      (d.assignee ? '<p class="assignee">👥 ' + esc(d.assignee) + '</p>' : '') +
+      (d.assignee ? '<p class="assignee">Solicitante: ' + esc(d.assignee) + '</p>' : '') +
       (d.notes ? '<p class="notes">' + esc(d.notes) + '</p>' : '') +
       (history.length ? '<p class="history">' + history.join(' · ') + '</p>' : '') +
       (write ? '<div class="status-actions" aria-label="Alterar status">' + statusButtons + '</div>' +
@@ -698,11 +637,10 @@
     const catOptions = Object.keys(CATEGORIES).map((k) =>
       '<option value="' + k + '"' + (selectedCategory === k ? ' selected' : '') + '>' +
       CATEGORIES[k] + '</option>').join('');
-    const initialAssignee = initialAssigneeSelection(d);
-    const assigneeSelect = draft.assignee_select !== undefined
-      ? draft.assignee_select : initialAssignee.select;
-    const assigneeOther = draft.assignee_other !== undefined
-      ? draft.assignee_other : initialAssignee.other;
+    // Solicitante: texto livre gravado na coluna `assignee`. Demandas
+    // antigas mostram o valor atual do campo como solicitante.
+    const requester = draft.assignee !== undefined
+      ? draft.assignee : (d ? (d.assignee || '') : '');
     const dueValue = draft.due_date !== undefined ? draft.due_date : (d ? (d.due_date || '') : '');
     const today = todaySP();
     const quickDates = [
@@ -723,12 +661,11 @@
         (state.formPriority === 'normal' ? 'sel-normal' : '') + '">Normal</button></div></div>' +
       '<div class="field"><label for="f-category">Categoria</label>' +
       '<select id="f-category">' + catOptions + '</select></div>' +
-      '<div class="field"><label for="f-assignee-select">Responsável / equipe</label>' +
-      '<select id="f-assignee-select">' + assigneeOptionsHtml(assigneeSelect, d) + '</select>' +
-      (assigneeSelect === '__other__'
-        ? '<input id="f-assignee-other" maxlength="80" value="' + esc(assigneeOther) +
-          '" placeholder="Nome da pessoa, equipe ou frente" style="margin-top:8px">'
-        : '') + '</div>' +
+      '<div class="field"><label for="f-requester">Solicitante</label>' +
+      '<input id="f-requester" maxlength="80" value="' + esc(requester) +
+      '" placeholder="Quem solicitou? Ex.: Kleber, Eng. da obra…">' +
+      '<p class="small">Quem pediu a demanda. Quem cadastrou fica registrado ' +
+      'automaticamente pelo seu login.</p></div>' +
       '<div class="field"><label for="f-due">Prazo</label>' +
       '<input id="f-due" type="date" value="' + esc(dueValue) + '">' +
       '<div class="quick-dates">' + quickDates + '</div></div>' +
@@ -875,7 +812,7 @@
     if (band.length) {
       html += '<section class="alert-band"><h2>⚠️ Não esquecer</h2><ul>' +
         band.map((d) => '<li><b>' + esc(d.title) + '</b> ' + esc(A.dueLabel(d, today)) +
-          (d.assignee ? ' · ' + esc(d.assignee) : '') +
+          (d.assignee ? ' · Solicitante: ' + esc(d.assignee) : '') +
           (d.priority === 'urgent' ? ' · <span class="urgent-tag">Urgente</span>' : '') +
           '</li>').join('') + '</ul></section>';
     }
@@ -884,7 +821,7 @@
       '<button class="pill' + (state.filter === key ? ' active' : '') +
       '" data-filter="' + key + '">' + label + ' (' + counts[key] + ')</button>').join('') +
       '</nav>' +
-      '<input class="search" id="search" type="search" placeholder="Buscar demanda, responsável…" value="' +
+      '<input class="search" id="search" type="search" placeholder="Buscar demanda, solicitante…" value="' +
       esc(state.search) + '">';
 
     const sectionLabel = FILTERS.find(([k]) => k === state.filter)[1];
@@ -917,13 +854,16 @@
     const form = document.getElementById('demand-form');
     if (form) form.addEventListener('submit', (ev) => {
       ev.preventDefault();
-      const assignee = assigneeFromForm();
+      const requesterEl = document.getElementById('f-requester');
       saveDemand({
         title: document.getElementById('f-title').value.trim(),
         category: document.getElementById('f-category').value,
         priority: state.formPriority,
-        assignee: assignee.assignee,
-        assignee_email: assignee.assignee_email,
+        // Solicitante (texto livre) na coluna assignee; assignee_email
+        // sempre null para não manter vínculo antigo de responsável.
+        assignee: requesterEl && requesterEl.value.trim()
+          ? requesterEl.value.trim() : null,
+        assignee_email: null,
         due_date: document.getElementById('f-due').value || null,
         notes: document.getElementById('f-notes').value.trim() || null,
       });
@@ -943,14 +883,6 @@
       state.role = demoRole.value; demoSave(); render();
     });
   }
-
-  document.addEventListener('change', (ev) => {
-    if (ev.target.id !== 'f-assignee-select') return;
-    captureDemandForm();
-    render();
-    const other = document.getElementById('f-assignee-other');
-    if (other) other.focus();
-  });
 
   document.addEventListener('click', async (ev) => {
     const undoBtn = ev.target.closest('[data-undo]');
@@ -999,12 +931,10 @@
       state.formDraft = null; state.duplicating = false; state.modal = 'form'; render();
     }
     else if (act === 'duplicate' && demand) {
-      const assignee = initialAssigneeSelection(demand);
       state.editing = null; state.duplicating = true; state.formPriority = demand.priority;
       state.formDraft = {
         title: demand.title || '', category: demand.category || 'outro',
-        assignee: demand.assignee || '', assignee_select: assignee.select,
-        assignee_other: assignee.other, due_date: demand.due_date || '',
+        assignee: demand.assignee || '', due_date: demand.due_date || '',
         notes: demand.notes || '',
       };
       state.modal = 'form'; render();
