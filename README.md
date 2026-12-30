@@ -42,6 +42,12 @@ Quem não está na lista de acesso não lê nada, mesmo logado com Google.
   branco para preencher. Fora da categoria Férias, as duas datas são limpas.
 - Status: **Aberta**, **Em andamento**, **Aguardando** e **Concluída**.
   Os três primeiros contam como abertas nos filtros, contadores e alertas.
+- Filtros sem repetir a mesma demanda entre as abas de prazo: **Hoje**
+  mostra o que vence hoje (ou início/retorno de férias hoje), **Atrasadas**
+  mostra o que já venceu e **Próximos 7 dias** mostra só o próximo evento
+  (prazo; em férias, início ou retorno) **de amanhã até daqui a 7 dias**,
+  inclusive — sem incluir hoje nem atrasadas. O contador da aba acompanha
+  essa mesma regra.
 - O formulário tem prazos rápidos (Hoje, Amanhã, Em 7 dias, Sem prazo),
   cada card pode ser duplicado para uma nova demanda editável, e concluir,
   mudar status ou apagar mostra **Desfazer** por alguns segundos. Ao apagar,

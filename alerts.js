@@ -204,10 +204,15 @@
         demandEvents(d).some((e) => daysUntil(e.date, today) === 0));
     }
     if (filter === 'proximos7') {
-      list = list.filter((d) => demandEvents(d).some((e) => {
-        const days = daysUntil(e.date, today);
-        return days !== null && days >= 0 && days <= 7;
-      }));
+      // Sem repetir as outras abas: hoje fica em "Hoje" e vencida fica em
+      // "Atrasadas". Aqui entra só o próximo evento (prazo; em férias,
+      // início ou retorno) de amanhã até daqui a 7 dias, inclusive.
+      list = list.filter((d) => {
+        const next = nextEvent(d, today);
+        if (!next) return false;
+        const days = daysUntil(next.date, today);
+        return days !== null && days >= 1 && days <= 7;
+      });
     }
     if (q) {
       list = list.filter((d) =>
