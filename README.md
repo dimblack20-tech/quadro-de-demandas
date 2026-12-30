@@ -62,6 +62,12 @@ Quem não está na lista de acesso não lê nada, mesmo logado com Google.
   não mudam. Demanda urgente
   mostra o selo grande **🚨 URGENTE** em fundo vermelho no card, na faixa
   **Não esquecer** e no Modo TV, sem depender só da cor.
+- **Tema claro ou escuro:** botão **☀️ Claro / 🌙 Escuro** na barra
+  superior (também na tela de login) alterna na hora. O padrão é o
+  **escuro**; a escolha fica salva **neste aparelho/navegador** e vale ao
+  reabrir, sem mudar nada para o resto da equipe. O tema escolhido vale
+  para a lista, formulários, Equipe, Configurações e Modo TV, mantendo
+  as cores de prazo e o selo URGENTE legíveis nos dois temas.
 
 ## Modo TV (tela da sala)
 

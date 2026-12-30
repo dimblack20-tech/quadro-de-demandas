@@ -38,6 +38,35 @@
   const canWrite = () => state.role === 'admin' || state.role === 'member';
   const isAdmin = () => state.role === 'admin';
 
+  /* ---------------- Tema claro/escuro (preferência do aparelho) ----------------
+     Padrão: escuro (visual aprovado). O index.html já aplica o tema salvo
+     antes do CSS para não piscar; aqui só alternamos e salvamos. */
+  const THEME_KEY = 'qd-theme';
+  function currentTheme() {
+    return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  }
+  function applyTheme(theme, save) {
+    const next = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = next === 'light' ? '#f4f5f7' : '#141414';
+    if (save) {
+      try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* sem salvar */ }
+    }
+    return next;
+  }
+  function storedTheme() {
+    try {
+      return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+    } catch (e) { return 'dark'; }
+  }
+  function themeButtonHtml() {
+    const light = currentTheme() === 'light';
+    return '<button class="btn" data-act="toggle-theme" aria-pressed="' + light +
+      '" aria-label="Alternar para tema ' + (light ? 'escuro' : 'claro') + '">' +
+      (light ? '🌙 Escuro' : '☀️ Claro') + '</button>';
+  }
+
   function currentIdentity() {
     if (state.mode === 'demo') {
       const member = state.members.find((m) => m.role === state.role) || state.members[0] || {};
@@ -773,6 +802,7 @@
         '<p>Entre com a conta Google cadastrada pelo administrador para ver o quadro da equipe.</p>' +
         (state.error ? '<div class="error">' + esc(state.error) + '</div>' : '') +
         '<button class="btn primary" data-act="login" style="width:100%;padding:13px">Entrar com Google</button>' +
+        '<p style="margin:14px 0 0">' + themeButtonHtml() + '</p>' +
         '</div></div>';
       return;
     }
@@ -781,7 +811,8 @@
         '<h1 class="title">Quadro de Demandas</h1>' +
         '<p>A conta <b>' + esc(state.user.email) + '</b> ainda não está na lista de acesso da equipe. ' +
         'Peça ao administrador para cadastrar este e-mail.</p>' +
-        '<button class="btn" data-act="logout">Sair e trocar de conta</button></div></div>';
+        '<button class="btn" data-act="logout">Sair e trocar de conta</button>' +
+        '<p style="margin:14px 0 0">' + themeButtonHtml() + '</p></div></div>';
       return;
     }
 
@@ -814,6 +845,7 @@
       '<div class="topbar"><div><h1 class="title">Quadro de Demandas</h1>' +
       '<p class="date-line">' + esc(longDate()) + '</p></div>' +
       '<div class="actions">' +
+      themeButtonHtml() +
       '<button class="btn" data-act="open-tv">📺 Modo TV</button>' +
       (isAdmin() ? '<button class="btn" data-act="open-members">👥 Equipe</button>' : '') +
       '<button class="btn" data-act="open-settings">⚙️ Configurações</button>' +
@@ -1014,6 +1046,12 @@
     else if (act === 'done' && demand) setDemandStatus(demand, 'done');
     else if (act === 'reopen' && demand) setDemandStatus(demand, 'open');
     else if (act === 'delete' && demand) scheduleDelete(demand);
+    else if (act === 'toggle-theme') {
+      applyTheme(currentTheme() === 'light' ? 'dark' : 'light', true);
+      render(); // atualiza o rótulo do botão; o tema já trocou na hora
+      const again = document.querySelector('[data-act="toggle-theme"]');
+      if (again) again.focus();
+    }
     else if (act === 'open-tv') enterTvMode();
     else if (act === 'exit-tv') exitTvMode();
     else if (act === 'open-members') { state.modal = 'members'; render(); }
@@ -1032,6 +1070,10 @@
       state.user = null; state.role = null; state.blocked = false; render();
     }
   });
+
+  // Garante o tema salvo mesmo se o script do index.html não rodou
+  // (ex.: página antiga em cache); sem salvar de novo.
+  applyTheme(storedTheme(), false);
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => { /* PWA opcional */ });

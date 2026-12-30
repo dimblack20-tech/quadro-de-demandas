@@ -1,20 +1,33 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#141414">
 <title>Quadro de Demandas</title>
+<script>
+/* Tema salvo neste aparelho, aplicado antes do CSS para não piscar
+   o tema errado ao abrir. Padrão: escuro. */
+(function () {
+  var theme = 'dark';
+  try {
+    if (localStorage.getItem('qd-theme') === 'light') theme = 'light';
+  } catch (e) { /* armazenamento indisponível: fica o escuro */ }
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content =
+    theme === 'light' ? '#f4f5f7' : '#141414';
+})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="styles.css?v=20261229-11">
+<link rel="stylesheet" href="styles.css?v=20261229-12">
 </head>
 <body>
 <div id="app"></div>
 <noscript>Este quadro precisa de JavaScript ativado.</noscript>
-<script src="config.js?v=20261229-11"></script>
-<script src="alerts.js?v=20261229-11"></script>
-<script src="app.js?v=20261229-11"></script>
+<script src="config.js?v=20261229-12"></script>
+<script src="alerts.js?v=20261229-12"></script>
+<script src="app.js?v=20261229-12"></script>
 </body>
 </html>
