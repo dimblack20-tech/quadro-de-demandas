@@ -32,6 +32,20 @@ Quem não está na lista de acesso não lê nada, mesmo logado com Google.
   mudar status ou apagar mostra **Desfazer** por alguns segundos. Ao apagar,
   a exclusão real só acontece depois dessa janela.
 
+## Modo TV (tela da sala)
+
+Botão **📺 Modo TV** no topo do quadro (todos os papéis, inclusive
+visualizador e demonstração). Abre em tela cheia quando o navegador permite,
+com letras grandes e **somente leitura** — sem botões de editar/concluir/
+apagar. Mostra relógio e data (America/Sao_Paulo), contadores e as demandas
+não concluídas agrupadas: **urgentes e atrasadas** em destaque vermelho,
+**hoje**, **amanhã** e **próximas**, com responsável, prazo relativo e selo
+de status. Atualiza sozinho pelo Realtime (demanda criada/concluída no
+celular reflete na TV sem recarregar); se houver muitas demandas, alterna as
+páginas a cada 10 segundos com indicador. Sai pelo botão **✕ Sair do Modo
+TV** ou com **Esc** (sai da tela cheia junto) e volta ao filtro anterior.
+Ideal para deixar aberto no monitor/TV da sala substituindo a lousa.
+
 ## Alertas
 
 - Faixa vermelha **Não esquecer**: atrasadas, de hoje e em janela de alerta.

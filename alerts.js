@@ -151,9 +151,54 @@
       .sort((a, b) => compareDemands(a, b, today));
   }
 
+  /* ---------------- Modo TV ---------------- */
+  // Agrupa as demandas não concluídas para a tela da sala, sem duplicar:
+  // urgentes (qualquer prazo) e atrasadas vão para o destaque; o restante
+  // cai em hoje / amanhã / próximas (inclui sem prazo). Grupos vazios somem.
+  function tvGroups(demands, today) {
+    const groups = [
+      { key: 'critical', label: 'Urgentes e atrasadas', items: [] },
+      { key: 'today', label: 'Hoje', items: [] },
+      { key: 'tomorrow', label: 'Amanhã', items: [] },
+      { key: 'upcoming', label: 'Próximas', items: [] },
+    ];
+    demands.filter(isOpen).forEach((d) => {
+      const days = daysUntil(d.due_date, today);
+      if (d.priority === 'urgent' || (days !== null && days < 0)) groups[0].items.push(d);
+      else if (days === 0) groups[1].items.push(d);
+      else if (days === 1) groups[2].items.push(d);
+      else groups[3].items.push(d);
+    });
+    groups.forEach((g) => g.items.sort((a, b) => compareDemands(a, b, today)));
+    return groups.filter((g) => g.items.length);
+  }
+
+  // Fatia os grupos em páginas de até `perPage` demandas, repetindo o
+  // cabeçalho do grupo quando ele continua na página seguinte.
+  // Retorna [ [ { key, label, items } ], ... ]; sem demandas, uma página vazia.
+  function tvPages(demands, today, perPage) {
+    const size = Math.max(1, Math.floor(perPage) || 1);
+    const flat = [];
+    tvGroups(demands, today).forEach((g) =>
+      g.items.forEach((d) => flat.push({ key: g.key, label: g.label, demand: d })));
+    if (!flat.length) return [[]];
+    const pages = [];
+    for (let i = 0; i < flat.length; i += size) {
+      const page = [];
+      flat.slice(i, i + size).forEach((entry) => {
+        const last = page[page.length - 1];
+        if (last && last.key === entry.key) last.items.push(entry.demand);
+        else page.push({ key: entry.key, label: entry.label, items: [entry.demand] });
+      });
+      pages.push(page);
+    }
+    return pages;
+  }
+
   return {
     OPEN_STATUSES, isOpen, isMine, addDaysISO,
     parseDate, daysUntil, alertLevel, summarize, alertBand,
     nextDeadline, compareDemands, filterDemands, dueLabel, pushSelection,
+    tvGroups, tvPages,
   };
 });

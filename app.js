@@ -28,7 +28,9 @@
     modal: null, // 'form' | 'members' | 'settings'
     editing: null, formPriority: 'normal', formDraft: null, duplicating: false,
     hiddenDemandIds: new Set(), pendingDeletes: new Map(), toasts: [],
+    tvMode: false, tvPage: 0, tvWasFullscreen: false, tvReturnScroll: 0,
   };
+  let tvClockTimer = null, tvPageTimer = null, tvRenderedDate = '';
 
   const $app = document.getElementById('app');
   const esc = (s) => String(s == null ? '' : s)
@@ -396,6 +398,156 @@
     else alert('Notificações ativadas neste aparelho. Você receberá os alertas das 17h e das 7h.');
   }
 
+  /* ---------------- Modo TV (somente leitura) ---------------- */
+  function clockSP() {
+    return new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    }).format(new Date());
+  }
+  // Quantas demandas cabem por página conforme a tela (TV grande x celular).
+  function tvPerPage() {
+    const w = window.innerWidth || 1280;
+    const h = window.innerHeight || 720;
+    if (w < 700) return 4;
+    if (h >= 900 && w >= 1400) return 6;
+    return 4;
+  }
+  function tvPageCount() {
+    return A.tvPages(visibleDemands(), todaySP(), tvPerPage()).length;
+  }
+  function enterTvMode() {
+    state.tvReturnScroll = window.scrollY || 0;
+    state.tvMode = true;
+    state.tvPage = 0;
+    state.modal = null;
+    render();
+    // Tela cheia é um bônus: se o navegador negar, o Modo TV segue normal.
+    const root = document.documentElement;
+    if (root.requestFullscreen && !document.fullscreenElement) {
+      try {
+        const p = root.requestFullscreen();
+        if (p && p.catch) p.catch(() => { /* segue sem fullscreen */ });
+      } catch (e) { /* segue sem fullscreen */ }
+    }
+    const exitBtn = document.querySelector('[data-act="exit-tv"]');
+    if (exitBtn) exitBtn.focus();
+  }
+  function exitTvMode() {
+    if (!state.tvMode) return;
+    state.tvMode = false;
+    state.tvPage = 0;
+    const wasFullscreen = state.tvWasFullscreen;
+    state.tvWasFullscreen = false;
+    stopTvTimers();
+    if (wasFullscreen && document.fullscreenElement && document.exitFullscreen) {
+      try {
+        const p = document.exitFullscreen();
+        if (p && p.catch) p.catch(() => { /* já saiu */ });
+      } catch (e) { /* já saiu */ }
+    }
+    render(); // filtro/busca não foram tocados: volta exatamente como estava
+    window.scrollTo(0, state.tvReturnScroll || 0);
+    const btn = document.querySelector('[data-act="open-tv"]');
+    if (btn) btn.focus();
+  }
+  function stopTvTimers() {
+    if (tvClockTimer) clearInterval(tvClockTimer);
+    if (tvPageTimer) clearInterval(tvPageTimer);
+    tvClockTimer = null;
+    tvPageTimer = null;
+  }
+  // Relógio a cada segundo (só mexe no texto, sem redesenhar a tela) e
+  // alternância de página a cada 10s quando há mais de uma página.
+  function syncTvTimers() {
+    stopTvTimers();
+    if (!state.tvMode) return;
+    tvClockTimer = setInterval(() => {
+      const el = document.getElementById('tv-clock');
+      if (el) el.textContent = clockSP();
+      if (todaySP() !== tvRenderedDate) render(); // virou o dia: reagrupa
+    }, 1000);
+    if (tvPageCount() > 1) {
+      tvPageTimer = setInterval(() => {
+        state.tvPage = (state.tvPage + 1) % tvPageCount();
+        render();
+      }, 10000);
+    }
+  }
+  document.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement) {
+      if (state.tvMode) state.tvWasFullscreen = true;
+    } else if (state.tvMode && state.tvWasFullscreen) {
+      // Esc (ou gesto) saiu da tela cheia: sai do Modo TV junto, sem prender.
+      state.tvWasFullscreen = false;
+      exitTvMode();
+    }
+  });
+  let tvResizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (!state.tvMode) return;
+    clearTimeout(tvResizeTimer);
+    tvResizeTimer = setTimeout(() => { if (state.tvMode) render(); }, 250);
+  });
+
+  function tvCardHtml(d, today, groupKey) {
+    const status = STATUSES[d.status] ? d.status : 'open';
+    const due = d.due_date
+      ? A.dueLabel(d, today) + ' · ' + fmtDate(d.due_date)
+      : 'sem prazo';
+    return '<article class="tv-card' + (groupKey === 'critical' ? ' critical' : '') + '">' +
+      '<h3>' + esc(d.title) + '</h3>' +
+      '<div class="tv-meta">' +
+      (d.priority === 'urgent' ? '<span class="tv-urgent">🚨 Urgente</span>' : '') +
+      (status === 'in_progress' || status === 'waiting'
+        ? '<span class="status-chip status-' + status + '">' + STATUSES[status] + '</span>' : '') +
+      '<span class="tv-due' + (groupKey === 'critical' ? ' critical' : '') + '">' +
+        esc(due.charAt(0).toUpperCase() + due.slice(1)) + '</span>' +
+      (d.assignee ? '<span class="tv-assignee">👥 ' + esc(d.assignee) + '</span>' : '') +
+      '</div></article>';
+  }
+
+  function tvHtml() {
+    const today = todaySP();
+    tvRenderedDate = today;
+    const demands = visibleDemands();
+    const sum = A.summarize(demands, today);
+    const pages = A.tvPages(demands, today, tvPerPage());
+    if (state.tvPage >= pages.length) state.tvPage = 0;
+    const page = pages[state.tvPage];
+    let html = '<main class="tv-wrap">' +
+      '<header class="tv-header"><div class="tv-heading">' +
+      '<h1 class="title tv-title">Quadro de Demandas</h1>' +
+      '<p class="tv-date">' + esc(longDate()) + '</p></div>' +
+      '<div class="tv-clock" id="tv-clock" aria-label="Hora atual">' + esc(clockSP()) + '</div>' +
+      '<button class="btn tv-exit" data-act="exit-tv">✕ Sair do Modo TV</button></header>' +
+      '<section class="tv-counters" aria-label="Resumo">' +
+      '<span class="tv-counter critical"><b>' + sum.overdue + '</b> Atrasadas</span>' +
+      '<span class="tv-counter critical"><b>' + sum.urgentOpen + '</b> Urgentes</span>' +
+      '<span class="tv-counter today"><b>' + sum.dueToday + '</b> Vencem hoje</span>' +
+      '<span class="tv-counter"><b>' + sum.open + '</b> Em aberto</span></section>';
+    if (!sum.open) {
+      html += '<div class="tv-empty"><div class="tv-empty-icon">✅</div>' +
+        '<h2>Nenhuma demanda pendente</h2>' +
+        '<p>Tudo concluído por aqui. Novas demandas aparecem nesta tela automaticamente.</p></div>';
+    } else {
+      html += page.map((group) =>
+        '<section class="tv-group tv-group-' + group.key + '">' +
+        '<h2>' + (group.key === 'critical' ? '⚠️ ' : '') + esc(group.label) + '</h2>' +
+        '<div class="tv-grid">' +
+        group.items.map((d) => tvCardHtml(d, today, group.key)).join('') +
+        '</div></section>').join('');
+    }
+    if (pages.length > 1) {
+      html += '<footer class="tv-pages" aria-label="Página ' + (state.tvPage + 1) +
+        ' de ' + pages.length + '">' +
+        pages.map((_, i) => '<span class="tv-dot' + (i === state.tvPage ? ' active' : '') +
+          '"></span>').join('') +
+        '<span class="tv-page-label">Página ' + (state.tvPage + 1) + ' de ' +
+        pages.length + '</span></footer>';
+    }
+    return html + '</main>';
+  }
+
   /* ---------------- Render ---------------- */
   function closeModal() { state.modal = null; state.editing = null; state.formDraft = null; state.duplicating = false; render(); }
 
@@ -616,6 +768,11 @@
   }
 
   function render() {
+    if (state.tvMode && (state.loading ||
+        (state.mode === 'supabase' && (!state.user || state.blocked)))) {
+      state.tvMode = false;
+      stopTvTimers();
+    }
     if (state.modal === 'form') captureDemandForm();
     const today = todaySP();
     if (state.loading) {
@@ -640,6 +797,19 @@
       return;
     }
 
+    if (state.tvMode) {
+      const exitHadFocus = document.activeElement &&
+        document.activeElement.dataset &&
+        document.activeElement.dataset.act === 'exit-tv';
+      $app.innerHTML = tvHtml();
+      syncTvTimers();
+      if (exitHadFocus) {
+        const exitBtn = document.querySelector('[data-act="exit-tv"]');
+        if (exitBtn) exitBtn.focus();
+      }
+      return;
+    }
+
     const demands = visibleDemands();
     const identity = currentIdentity();
     const sum = A.summarize(demands, today);
@@ -655,6 +825,7 @@
       '<div class="topbar"><div><h1 class="title">Quadro de Demandas</h1>' +
       '<p class="date-line">' + esc(longDate()) + '</p></div>' +
       '<div class="actions">' +
+      '<button class="btn" data-act="open-tv">📺 Modo TV</button>' +
       (isAdmin() ? '<button class="btn" data-act="open-members">👥 Equipe</button>' : '') +
       '<button class="btn" data-act="open-settings">⚙️ Configurações</button>' +
       (state.mode === 'supabase' ? '<button class="btn" data-act="logout">Sair</button>' : '') +
@@ -822,6 +993,8 @@
     else if (act === 'done' && demand) setDemandStatus(demand, 'done');
     else if (act === 'reopen' && demand) setDemandStatus(demand, 'open');
     else if (act === 'delete' && demand) scheduleDelete(demand);
+    else if (act === 'open-tv') enterTvMode();
+    else if (act === 'exit-tv') exitTvMode();
     else if (act === 'open-members') { state.modal = 'members'; render(); }
     else if (act === 'open-settings') { state.modal = 'settings'; render(); }
     else if (act === 'close-modal') closeModal();
