@@ -19,14 +19,56 @@
     ['atrasadas', 'Atrasadas'], ['hoje', 'Hoje'],
     ['proximos7', 'Próximos 7 dias'], ['concluidas', 'Concluídas'],
   ];
-  // Segunda fileira: TODOS (tudo junto, padrão) + cada categoria do
-  // formulário. Combina com a aba atual e com a busca, sem misturar.
-  const CATEGORY_FILTERS = [['todos', 'TODOS']].concat(Object.entries(CATEGORIES));
+  // Categorias fixas (valores internos) + personalizadas criadas pelo
+  // admin (o próprio nome é o valor gravado na demanda). A segunda
+  // fileira é TODOS (tudo junto, padrão) + cada categoria disponível.
+  function normalizeCategoryName(name) {
+    return String(name || '').trim().replace(/\s+/g, ' ')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+  function cleanCategoryName(name) {
+    return String(name || '').trim().replace(/\s+/g, ' ');
+  }
+  function allCategories() {
+    const seen = new Set(Object.entries(CATEGORIES).flatMap(([key, label]) =>
+      [normalizeCategoryName(key), normalizeCategoryName(label)]));
+    seen.add('todos');
+    const custom = (state.customCategories || [])
+      .map(cleanCategoryName)
+      .filter((name) => {
+        const key = normalizeCategoryName(name);
+        if (!name || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    return Object.entries(CATEGORIES).concat(custom.map((name) => [name, name]));
+  }
+  function categoryFilters() {
+    return [['todos', 'TODOS']].concat(allCategories());
+  }
+  function categoryLabel(value) {
+    return CATEGORIES[value] || value || 'Outro';
+  }
+  function validateCategoryName(rawName) {
+    const name = cleanCategoryName(rawName);
+    if (!name) return { error: 'Digite o nome da nova categoria.' };
+    if (name.length > 40) {
+      return { error: 'O nome da categoria pode ter no máximo 40 caracteres.' };
+    }
+    const normalized = normalizeCategoryName(name);
+    const duplicate = normalized === 'todos' || allCategories().some(([key, label]) =>
+      normalizeCategoryName(key) === normalized ||
+      normalizeCategoryName(label) === normalized);
+    if (duplicate) return { error: 'Essa categoria já existe.' };
+    return { name };
+  }
 
   const state = {
     mode: DEMO ? 'demo' : 'supabase',
     supabase: null, user: null, role: null, member: null,
-    demands: [], members: [], filter: 'abertas', category: 'todos', search: '',
+    demands: [], members: [], customCategories: [], categoriesAvailable: true,
+    categoryDraft: '', filter: 'abertas', category: 'todos', search: '',
     loading: true, error: '', blocked: false, realtimeOn: false,
     modal: null, // 'form' | 'members' | 'settings'
     editing: null, formPriority: 'normal', formDraft: null, duplicating: false,
@@ -161,6 +203,7 @@
     try {
       localStorage.setItem(DEMO_KEY, JSON.stringify({
         role: state.role, demands: state.demands, members: state.members,
+        categories: state.customCategories,
       }));
     } catch (e) { /* armazenamento indisponível */ }
   }
@@ -188,13 +231,22 @@
     if (mErr) { state.error = 'Erro ao conferir seu acesso: ' + mErr.message; state.loading = false; render(); return; }
     if (!member) { state.blocked = true; state.role = null; state.loading = false; render(); return; }
     state.blocked = false; state.member = member; state.role = member.role;
-    const [dRes, memRes] = await Promise.all([
+    const [dRes, memRes, catRes] = await Promise.all([
       state.supabase.from('demands').select('*').order('due_date', { ascending: true, nullsFirst: false }),
       state.supabase.from('members').select('*').order('email'),
+      state.supabase.from('categories').select('name').order('name'),
     ]);
     if (dRes.error) state.error = 'Erro ao carregar demandas: ' + dRes.error.message;
     state.demands = dRes.data || [];
     state.members = memRes.data || [];
+    // Publicar o site antes do SQL é seguro: sem a tabela categories,
+    // o quadro segue só com as categorias fixas, sem mostrar erro.
+    state.categoriesAvailable = !catRes.error;
+    state.customCategories = catRes.error
+      ? [] : (catRes.data || []).map((c) => c.name).filter(Boolean);
+    if (!allCategories().some(([key]) => key === state.category)) {
+      state.category = 'todos';
+    }
     state.loading = false;
     subscribeRealtime();
     render();
@@ -206,18 +258,27 @@
     state.supabase.channel('quadro-demandas')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'demands' }, () => loadRemoteQuiet())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'members' }, () => loadRemoteQuiet())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => loadRemoteQuiet())
       .subscribe();
   }
   let reloadTimer = null;
   function loadRemoteQuiet() {
     clearTimeout(reloadTimer);
     reloadTimer = setTimeout(async () => {
-      const [dRes, memRes] = await Promise.all([
+      const [dRes, memRes, catRes] = await Promise.all([
         state.supabase.from('demands').select('*').order('due_date', { ascending: true, nullsFirst: false }),
         state.supabase.from('members').select('*').order('email'),
+        state.supabase.from('categories').select('name').order('name'),
       ]);
       if (!dRes.error) state.demands = dRes.data || [];
       if (!memRes.error) state.members = memRes.data || [];
+      if (!catRes.error) {
+        state.categoriesAvailable = true;
+        state.customCategories = (catRes.data || []).map((c) => c.name).filter(Boolean);
+        if (!allCategories().some(([key]) => key === state.category)) {
+          state.category = 'todos';
+        }
+      }
       render();
     }, 250);
   }
@@ -383,6 +444,61 @@
       return;
     }
     state.demands = state.demands.filter((d) => String(d.id) !== key);
+    render();
+    loadRemoteQuiet();
+  }
+
+  /* ---------------- Categorias personalizadas (admin) ---------------- */
+  async function addCategory(rawName) {
+    if (!isAdmin()) return;
+    const result = validateCategoryName(rawName);
+    if (result.error) { alert(result.error); return; }
+    if (state.mode === 'demo') {
+      state.customCategories.push(result.name);
+      state.categoryDraft = '';
+      demoSave(); render();
+      const input = document.getElementById('cat-name');
+      if (input) input.focus();
+      return;
+    }
+    if (!state.categoriesAvailable) {
+      alert('As categorias personalizadas ainda não foram liberadas no banco. ' +
+        'Rode o SQL 13-categorias-personalizadas.sql no Supabase e tente de novo.');
+      return;
+    }
+    const { error } = await state.supabase.from('categories').insert({
+      name: result.name,
+      created_by_email: (state.user.email || '').toLowerCase(),
+    });
+    if (error) {
+      alert('Não foi possível criar a categoria: ' + error.message);
+      return;
+    }
+    state.customCategories.push(result.name);
+    state.categoryDraft = '';
+    render();
+    const input = document.getElementById('cat-name');
+    if (input) input.focus();
+    loadRemoteQuiet();
+  }
+
+  async function deleteCategory(name) {
+    if (!isAdmin()) return;
+    if (!confirm('Excluir a categoria "' + name + '"?\n\n' +
+      'As demandas dessa categoria NÃO serão apagadas: elas passam a ' +
+      'aparecer só em TODOS, até serem editadas para outra categoria.')) return;
+    if (state.mode === 'demo') {
+      state.customCategories = state.customCategories.filter((c) => c !== name);
+      if (state.category === name) state.category = 'todos';
+      demoSave(); render(); return;
+    }
+    const { error } = await state.supabase.from('categories').delete().eq('name', name);
+    if (error) {
+      alert('Não foi possível excluir a categoria: ' + error.message);
+      return;
+    }
+    state.customCategories = state.customCategories.filter((c) => c !== name);
+    if (state.category === name) state.category = 'todos';
     render();
     loadRemoteQuiet();
   }
@@ -651,7 +767,7 @@
       (status === key ? ' aria-pressed="true"' : '') + '>' + STATUSES[key] + '</button>').join('');
     return '<article class="card deadline-' + color +
       (d.status === 'done' ? ' done' : '') + '">' +
-      '<div class="meta"><span class="chip">' + esc(CATEGORIES[d.category] || d.category) + '</span>' +
+      '<div class="meta"><span class="chip">' + esc(categoryLabel(d.category)) + '</span>' +
       '<span class="status-chip status-' + status + '">' + STATUSES[status] + '</span>' +
       '<span class="due deadline-' + color + '">' +
       (A.vacationLabel(d) ? esc(A.dueLabel(d, today))
@@ -680,9 +796,18 @@
     const draft = state.formDraft || {};
     const v = (k) => esc(draft[k] !== undefined ? draft[k] : (d ? (d[k] || '') : ''));
     const selectedCategory = draft.category || (d && d.category);
-    const catOptions = Object.keys(CATEGORIES).map((k) =>
-      '<option value="' + k + '"' + (selectedCategory === k ? ' selected' : '') + '>' +
-      CATEGORIES[k] + '</option>').join('');
+    const availableCategories = allCategories();
+    // Categoria excluída/legada continua selecionável ao editar ou
+    // duplicar, para salvar sem trocar a categoria sem querer.
+    if (selectedCategory &&
+        !availableCategories.some(([key]) => key === selectedCategory)) {
+      availableCategories.push([selectedCategory,
+        categoryLabel(selectedCategory) + ' (categoria excluída)']);
+    }
+    const catOptions = availableCategories.map(([key, label]) =>
+      '<option value="' + esc(key) + '"' +
+      (selectedCategory === key ? ' selected' : '') + '>' +
+      esc(label) + '</option>').join('');
     // Solicitante: texto livre gravado na coluna `assignee`. Demandas
     // antigas mostram o valor atual do campo como solicitante.
     const requester = draft.assignee !== undefined
@@ -762,6 +887,33 @@
       '<button type="submit" class="btn primary">Adicionar</button></div></form></div></div>';
   }
 
+  function categoriesSettingsHtml() {
+    if (!isAdmin()) return '';
+    const custom = allCategories()
+      .filter(([key]) => !CATEGORIES[key])
+      .map(([key]) => key);
+    const rows = custom.length
+      ? custom.map((name) =>
+        '<div class="member-row category-row"><b>' + esc(name) + '</b>' +
+        '<button type="button" class="btn danger-ghost" data-act="delete-category" data-id="' +
+        esc(name) + '">Excluir</button></div>').join('')
+      : '<p class="small">Nenhuma categoria personalizada ainda.</p>';
+    return '<h3>Categorias</h3>' +
+      '<p class="small">Crie categorias além das fixas. Elas aparecem no ' +
+      'formulário da demanda e na fileira de abas. Excluir uma categoria ' +
+      'não apaga as demandas dela.</p>' +
+      (!state.categoriesAvailable
+        ? '<div class="error">Categorias personalizadas ainda não liberadas ' +
+          'no banco. Rode o SQL de categorias no Supabase para ativar.</div>'
+        : '') +
+      rows +
+      '<form id="category-form"><div class="field">' +
+      '<label for="cat-name">Nova categoria</label>' +
+      '<input id="cat-name" maxlength="40" value="' + esc(state.categoryDraft) +
+      '" placeholder="Ex.: Sinalização horizontal"></div>' +
+      '<div class="row"><button type="submit" class="btn primary">Adicionar categoria</button></div></form>';
+  }
+
   function settingsModalHtml() {
     const demo = state.mode === 'demo';
     return '<div class="modal-back" data-act="backdrop"><div class="modal" role="dialog">' +
@@ -778,6 +930,7 @@
         : '<p><b>Sincronizado:</b> você está no quadro compartilhado da equipe. ' +
           'Alterações de qualquer membro aparecem aqui sem recarregar.</p>' +
           '<p class="small">Conta: ' + esc(state.user.email) + ' · Papel: ' + esc(ROLES[state.role]) + '</p>') +
+      categoriesSettingsHtml() +
       '<h3>Notificações push</h3>' +
       '<p class="small">Ative neste aparelho para receber o aviso de <b>nova demanda</b> ' +
       'assim que alguém cadastrar, além dos alertas das 17h (demandas de amanhã) ' +
@@ -794,6 +947,10 @@
       stopTvTimers();
     }
     if (state.modal === 'form') captureDemandForm();
+    if (state.modal === 'settings') {
+      const catInput = document.getElementById('cat-name');
+      if (catInput) state.categoryDraft = catInput.value;
+    }
     const today = todaySP();
     if (state.loading) {
       $app.innerHTML = '<div class="center-screen"><p>Carregando o quadro…</p></div>';
@@ -847,7 +1004,8 @@
     // Contador de cada categoria dentro da aba atual (TODOS = total da aba),
     // para a fileira acompanhar a aba escolhida. Busca não entra, igual às abas.
     const categoryCounts = {};
-    CATEGORY_FILTERS.forEach(([key]) => {
+    const currentCategoryFilters = categoryFilters();
+    currentCategoryFilters.forEach(([key]) => {
       categoryCounts[key] = A.filterDemands(demands, state.filter, today, '',
         identity, key).length;
     });
@@ -903,29 +1061,30 @@
       '" data-filter="' + key + '">' + label + ' (' + counts[key] + ')</button>').join('') +
       '</nav>' +
       '<nav class="filters categories" aria-label="Filtrar por categoria">' +
-      CATEGORY_FILTERS.map(([key, label]) =>
+      currentCategoryFilters.map(([key, label]) =>
         '<button class="pill cat-pill' + (state.category === key ? ' active' : '') +
-        '" data-category="' + key + '" aria-pressed="' +
-        (state.category === key) + '">' + label + ' (' +
+        '" data-category="' + esc(key) + '" aria-pressed="' +
+        (state.category === key) + '">' + esc(label) + ' (' +
         categoryCounts[key] + ')</button>').join('') +
       '</nav>' +
       '<input class="search" id="search" type="search" placeholder="Buscar demanda, solicitante…" value="' +
       esc(state.search) + '">';
 
     const sectionLabel = FILTERS.find(([k]) => k === state.filter)[1];
-    const categoryLabel = state.category !== 'todos' ? CATEGORIES[state.category] : '';
+    const selectedCategoryLabel = state.category !== 'todos'
+      ? categoryLabel(state.category) : '';
     html += '<h2 class="section-title">' + sectionLabel +
-      (categoryLabel ? ' · ' + categoryLabel : '') +
+      (selectedCategoryLabel ? ' · ' + esc(selectedCategoryLabel) : '') +
       ' <span>' + list.length + '</span></h2>';
     if (list.length) {
       html += '<section class="grid">' +
         list.map((d) => cardHtml(d, today)).join('') + '</section>';
-    } else if (categoryLabel || state.search.trim()) {
+    } else if (selectedCategoryLabel || state.search.trim()) {
       html += '<div class="empty">Nenhuma demanda' +
-        (categoryLabel ? ' de ' + esc(categoryLabel) : '') +
+        (selectedCategoryLabel ? ' de ' + esc(selectedCategoryLabel) : '') +
         ' em ' + esc(sectionLabel) +
         (state.search.trim() ? ' para essa busca' : '') + '.' +
-        (categoryLabel ? ' Toque em <b>TODOS</b> para ver tudo junto.' : '') +
+        (selectedCategoryLabel ? ' Toque em <b>TODOS</b> para ver tudo junto.' : '') +
         '</div>';
     } else {
       html += '<div class="empty">Nenhuma demanda aqui.</div>';
@@ -1006,6 +1165,12 @@
         document.getElementById('m-name').value,
         document.getElementById('m-role').value);
     });
+    const catForm = document.getElementById('category-form');
+    if (catForm) catForm.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      state.categoryDraft = document.getElementById('cat-name').value;
+      addCategory(state.categoryDraft);
+    });
     document.querySelectorAll('[data-member-role]').forEach((sel) => {
       sel.addEventListener('change', () => setMemberRole(sel.dataset.memberRole, sel.value));
     });
@@ -1049,8 +1214,8 @@
     if (categoryBtn) {
       state.category = categoryBtn.dataset.category; // mantém a aba atual
       render();
-      const again = document.querySelector(
-        '[data-category="' + state.category + '"]');
+      const again = Array.from(document.querySelectorAll('[data-category]'))
+        .find((button) => button.dataset.category === state.category);
       if (again) again.focus();
       return;
     }
@@ -1106,6 +1271,7 @@
     else if (act === 'close-modal') closeModal();
     else if (act === 'backdrop' && ev.target === btn) closeModal();
     else if (act === 'remove-member') removeMember(id);
+    else if (act === 'delete-category') deleteCategory(id);
     else if (act === 'enable-push') enablePush();
     else if (act === 'login') {
       await state.supabase.auth.signInWithOAuth({
@@ -1132,6 +1298,9 @@
     state.demands = (saved.demands || []).map((d) =>
       Object.assign({ assignee_email: null, start_date: null, return_date: null }, d));
     state.members = saved.members || [];
+    state.customCategories = Array.isArray(saved.categories)
+      ? saved.categories.filter((name) => typeof name === 'string') : [];
+    state.categoriesAvailable = true;
     state.loading = false;
     render();
   } else {

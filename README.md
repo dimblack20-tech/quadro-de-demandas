@@ -13,7 +13,7 @@ os papéis, mas os dados ficam só naquele aparelho e **não sincronizam**.
 
 | Papel | Pode |
 |---|---|
-| **Admin** | Tudo, incluindo gerenciar a lista de acesso (tela 👥 Equipe) |
+| **Admin** | Tudo, incluindo gerenciar a lista de acesso (tela 👥 Equipe) e criar/excluir categorias personalizadas (⚙️ Configurações) |
 | **Membro** | Adicionar, editar, concluir, reabrir e apagar demandas |
 | **Visualizador** | Só acompanhar (a trava vale no banco, via RLS — nem request direto escreve) |
 
@@ -42,17 +42,34 @@ Quem não está na lista de acesso não lê nada, mesmo logado com Google.
   branco para preencher. Fora da categoria Férias, as duas datas são limpas.
 - Status: **Aberta**, **Em andamento**, **Aguardando** e **Concluída**.
   Os três primeiros contam como abertas nos filtros, contadores e alertas.
+- **Concluídas ficam 30 dias:** depois de concluir, a demanda continua na
+  aba Concluídas por 30 dias (contados da data de conclusão) e só então é
+  apagada automaticamente, numa limpeza diária às 03:00
+  (America/Sao_Paulo). Demandas não concluídas nunca são apagadas por
+  essa limpeza. O agendamento fica no Supabase
+  (`supabase/retencao-30-dias.sql`).
 - **Abas de categoria:** embaixo das abas principais (Abertas, Minhas,
   Urgentes, Atrasadas, Hoje, Próximos 7 dias, Concluídas) há uma segunda
   fileira com **TODOS** (tudo junto, é o padrão) e cada categoria do
-  formulário — Férias, Manutenção de veículo, Equipe/frente, Material,
-  Administrativo e Outro — para não ficar tudo misturado. A categoria
+  formulário — as fixas Férias, Manutenção de veículo, Equipe/frente,
+  Material, Administrativo e Outro, mais as personalizadas criadas pelo
+  admin — para não ficar tudo misturado. A categoria
   **combina** com a aba atual e com a busca (ex.: Abertas + Material,
   Hoje + Férias): trocar de aba mantém a categoria e vice-versa, e o
   contador de cada categoria é o total dela **dentro da aba atual**
   (TODOS = total da aba). O título da lista mostra a combinação
   (ex.: “Abertas · Material”). No celular a fileira rola para o lado.
   O Modo TV não muda: continua mostrando tudo agrupado.
+- **Categorias personalizadas:** só o **Admin** cria e exclui categorias
+  em **⚙️ Configurações → Categorias** (nome de até 40 caracteres; nome
+  vazio ou repetido, mesmo mudando maiúsculas/acentos, é recusado). A
+  categoria nova aparece no formulário de nova/editar demanda e na
+  fileira de abas, para toda a equipe. Categoria personalizada é comum:
+  não ganha início/retorno de férias. Excluir uma categoria **não apaga
+  demandas**: as que já estavam nela passam a aparecer só em **TODOS**
+  e, ao editar uma delas, a categoria excluída continua selecionável
+  para não trocar sem querer. Membro e visualizador usam as categorias,
+  mas não veem a gestão.
 - Filtros sem repetir a mesma demanda entre as abas de prazo: **Hoje**
   mostra o que vence hoje (ou início/retorno de férias hoje), **Atrasadas**
   mostra o que já venceu e **Próximos 7 dias** mostra só o próximo evento
@@ -112,6 +129,16 @@ Ideal para deixar aberto no monitor/TV da sala substituindo a lousa.
   sem isso, ela não recebe nem o aviso de nova demanda nem os das 17h/7h.
 
 ## Atualizar um quadro que já está no ar
+
+Para ligar **categorias personalizadas** num quadro que já está no ar,
+rode `supabase/categorias-personalizadas.sql` no SQL Editor do Supabase
+(idempotente, sem segredos e sem apagar demandas: cria a tabela
+`categories` com RLS — lista de acesso lê, só admin cria/exclui —,
+libera a coluna de categoria das demandas para aceitar os nomes novos e
+liga o Realtime das categorias). Depois publique o site atualizado.
+Publicar o site antes do SQL também é seguro: sem a tabela, o quadro
+segue funcionando só com as categorias fixas e as Configurações avisam
+que falta liberar no banco; a criação só passa a funcionar depois do SQL.
 
 Para ligar **início e retorno de férias** num quadro que já está no ar, rode
 primeiro `supabase/ferias-inicio-retorno.sql` no SQL Editor do Supabase

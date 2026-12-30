@@ -161,6 +161,9 @@ h1.title{color:var(--yellow-text);text-transform:uppercase;letter-spacing:.18em;
   border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
 .member-row select{background:var(--input-bg);color:var(--text);border:1px solid var(--line);
   border-radius:8px;padding:7px}
+.category-row b{min-width:0;overflow-wrap:anywhere}
+.category-row .btn{flex:0 0 auto}
+.modal h3{margin:22px 0 8px}
 .center-screen{min-height:80vh;display:flex;align-items:center;justify-content:center;padding:20px}
 .login-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;
   padding:28px;max-width:420px;width:100%;text-align:center}
