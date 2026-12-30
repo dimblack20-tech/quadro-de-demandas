@@ -27,6 +27,19 @@ Quem não está na lista de acesso não lê nada, mesmo logado com Google.
   pelo login (histórico “Criada por …” e aviso “Adicionada por …”). O filtro
   **Minhas** mostra as demandas não concluídas **cadastradas pela pessoa
   logada**.
+- **Férias com início e retorno:** ao escolher a categoria **Férias**, o
+  formulário pede **Início das férias** e **Retorno** (o dia em que a pessoa
+  volta ao trabalho) em vez do prazo comum. O prazo principal do quadro
+  acompanha automaticamente o **início** — é quando a ausência começa e o
+  alerta principal dispara — e o retorno fica guardado como segundo evento:
+  card e Modo TV mostram “🏖️ Férias: início dd/mm · Retorno dd/mm”, a faixa
+  **Não esquecer** avisa “início das férias amanhã/hoje” e “retorno de férias
+  amanhã/hoje”, e os push das 17h/7h mandam “🏖️ Férias de <nome> começam
+  amanhã/hoje” e “↩️ Retorno de férias de <nome> amanhã/hoje”. Retorno antes
+  do início não salva. Quem já saiu de férias não fica marcado como atrasado:
+  depois do início, o quadro passa a acompanhar o retorno. Férias antigas sem
+  as datas novas abrem com o prazo atual como início sugerido e o retorno em
+  branco para preencher. Fora da categoria Férias, as duas datas são limpas.
 - Status: **Aberta**, **Em andamento**, **Aguardando** e **Concluída**.
   Os três primeiros contam como abertas nos filtros, contadores e alertas.
 - O formulário tem prazos rápidos (Hoje, Amanhã, Em 7 dias, Sem prazo),
@@ -54,7 +67,8 @@ Ideal para deixar aberto no monitor/TV da sala substituindo a lousa.
 - **Urgente** entra em alerta 3 dias antes do prazo; **normal**, 1 dia antes.
 - Contadores de atrasadas, urgentes abertas e vencem hoje; próximo prazo no topo.
 - Push (depois de ligado, ver abaixo): **17h** avisa as demandas de amanhã;
-  **7h** avisa as de hoje + urgentes atrasadas (America/Sao_Paulo).
+  **7h** avisa as de hoje + urgentes atrasadas (America/Sao_Paulo), incluindo
+  **início e retorno de férias** nesses dias.
   Demandas **em andamento** e **aguardando** entram nos alertas como abertas.
 - **Nova demanda:** ao cadastrar uma demanda (duplicar também conta), todos
   os aparelhos com notificações ativadas recebem na hora o aviso
@@ -65,6 +79,15 @@ Ideal para deixar aberto no monitor/TV da sala substituindo a lousa.
   sem isso, ela não recebe nem o aviso de nova demanda nem os das 17h/7h.
 
 ## Atualizar um quadro que já está no ar
+
+Para ligar **início e retorno de férias** num quadro que já está no ar, rode
+primeiro `supabase/ferias-inicio-retorno.sql` no SQL Editor do Supabase
+(idempotente, sem segredos, não apaga demandas: cria as colunas
+`start_date`/`return_date`, a trava de retorno >= início e atualiza a leitura
+dos alertas das 17h/7h mantendo a mesma proteção por token). Depois publique
+o site atualizado e **republique a Edge Function `push-alerts`** com o código
+atual, para os avisos de início/retorno saírem no push. Sem rodar o SQL, o
+site novo não consegue salvar as datas de férias.
 
 A troca de “Responsável/equipe” por **Solicitante** não precisa de migração:
 o texto livre reaproveita a coluna existente e demandas antigas passam a

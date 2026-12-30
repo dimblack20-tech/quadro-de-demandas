@@ -80,9 +80,10 @@
   function demoSeed() {
     // assignee guarda o SOLICITANTE (texto livre); created_by_* é quem
     // cadastrou (na demo, o papel correspondente, para o filtro Minhas).
-    const mk = (id, title, requester, category, due, priority, notes, status, creator) => ({
+    const mk = (id, title, requester, category, due, priority, notes, status, creator, extra) => Object.assign({
       id, title, assignee: requester, assignee_email: null, category,
-      due_date: due, priority, notes: notes || null,
+      due_date: due, start_date: null, return_date: null,
+      priority, notes: notes || null,
       status: status || 'open',
       created_by_name: creator ? creator.name : 'Demonstração',
       created_by_email: creator ? creator.email : null,
@@ -90,7 +91,7 @@
       completed_by_name: status === 'done' ? 'Demonstração' : null,
       completed_by_email: status === 'done' ? 'admin@exemplo.com' : null,
       completed_at: status === 'done' ? new Date().toISOString() : null,
-    });
+    }, extra || {});
     const emDias = (n) => {
       const d = new Date();
       d.setDate(d.getDate() + n);
@@ -98,8 +99,9 @@
     };
     return [
       mk('d1', 'Férias', 'Gestor da obra', 'ferias', emDias(7), 'normal',
-        'Retorno em 20 dias', 'open',
-        { name: 'Admin (demo)', email: 'admin@exemplo.com' }),
+        null, 'open',
+        { name: 'Admin (demo)', email: 'admin@exemplo.com' },
+        { start_date: emDias(7), return_date: emDias(27) }),
       mk('d2', 'Manutenção do caminhão', 'Encarregado da frente', 'manutencao', emDias(1),
         'urgent', null, 'in_progress',
         { name: 'Membro (demo)', email: 'membro@exemplo.com' }),
@@ -517,9 +519,12 @@
 
   function tvCardHtml(d, today, groupKey) {
     const status = STATUSES[d.status] ? d.status : 'open';
-    const due = d.due_date
-      ? A.dueLabel(d, today) + ' · ' + fmtDate(d.due_date)
-      : 'sem prazo';
+    const vacation = A.vacationLabel(d);
+    const due = vacation
+      ? vacation + ' · ' + A.dueLabel(d, today)
+      : d.due_date
+        ? A.dueLabel(d, today) + ' · ' + fmtDate(d.due_date)
+        : 'sem prazo';
     return '<article class="tv-card' + (groupKey === 'critical' ? ' critical' : '') + '">' +
       '<h3>' + esc(d.title) + '</h3>' +
       '<div class="tv-meta">' +
@@ -589,6 +594,8 @@
       category: get('f-category'),
       assignee: get('f-requester'),
       due_date: get('f-due'),
+      start_date: get('f-start'),
+      return_date: get('f-return'),
       notes: get('f-notes'),
     };
   }
@@ -611,9 +618,13 @@
     return '<article class="card ' + level + (d.status === 'done' ? ' done' : '') + '">' +
       '<div class="meta"><span class="chip">' + esc(CATEGORIES[d.category] || d.category) + '</span>' +
       '<span class="status-chip status-' + status + '">' + STATUSES[status] + '</span>' +
-      '<span class="due ' + level + '">' + fmtDate(d.due_date) + ' · ' + esc(A.dueLabel(d, today)) + '</span>' +
+      '<span class="due ' + level + '">' +
+      (A.vacationLabel(d) ? esc(A.dueLabel(d, today))
+        : fmtDate(d.due_date) + ' · ' + esc(A.dueLabel(d, today))) + '</span>' +
       (d.priority === 'urgent' ? '<span class="urgent-tag">Urgente</span>' : '') + '</div>' +
       '<h3>' + esc(d.title) + '</h3>' +
+      (A.vacationLabel(d)
+        ? '<p class="vacation-line">' + esc(A.vacationLabel(d)) + '</p>' : '') +
       (d.assignee ? '<p class="assignee">Solicitante: ' + esc(d.assignee) + '</p>' : '') +
       (d.notes ? '<p class="notes">' + esc(d.notes) + '</p>' : '') +
       (history.length ? '<p class="history">' + history.join(' · ') + '</p>' : '') +
@@ -642,6 +653,14 @@
     const requester = draft.assignee !== undefined
       ? draft.assignee : (d ? (d.assignee || '') : '');
     const dueValue = draft.due_date !== undefined ? draft.due_date : (d ? (d.due_date || '') : '');
+    const isVacation = selectedCategory === 'ferias';
+    // Férias antiga sem start_date: o prazo atual é o início sugerido;
+    // o retorno nunca é inventado (abre vazio).
+    const startValue = draft.start_date !== undefined
+      ? draft.start_date
+      : (d && d.start_date) || (isVacation ? dueValue : '');
+    const returnValue = draft.return_date !== undefined
+      ? draft.return_date : (d ? (d.return_date || '') : '');
     const today = todaySP();
     const quickDates = [
       ['0', 'Hoje', today], ['1', 'Amanhã', A.addDaysISO(today, 1)],
@@ -666,9 +685,18 @@
       '" placeholder="Quem solicitou? Ex.: Kleber, Eng. da obra…">' +
       '<p class="small">Quem pediu a demanda. Quem cadastrou fica registrado ' +
       'automaticamente pelo seu login.</p></div>' +
-      '<div class="field"><label for="f-due">Prazo</label>' +
-      '<input id="f-due" type="date" value="' + esc(dueValue) + '">' +
-      '<div class="quick-dates">' + quickDates + '</div></div>' +
+      (isVacation
+        ? '<div class="field"><label for="f-start">Início das férias</label>' +
+          '<input id="f-start" type="date" value="' + esc(startValue) + '">' +
+          '<p class="small">O prazo do quadro acompanha o início das férias ' +
+          '(é quando a ausência começa e o alerta principal dispara).</p></div>' +
+          '<div class="field"><label for="f-return">Retorno</label>' +
+          '<input id="f-return" type="date" value="' + esc(returnValue) + '">' +
+          '<p class="small">Dia em que a pessoa volta ao trabalho. ' +
+          'O quadro avisa na véspera (17h) e no dia (7h).</p></div>'
+        : '<div class="field"><label for="f-due">Prazo</label>' +
+          '<input id="f-due" type="date" value="' + esc(dueValue) + '">' +
+          '<div class="quick-dates">' + quickDates + '</div></div>') +
       '<div class="field"><label for="f-notes">Observação</label>' +
       '<textarea id="f-notes" rows="3" maxlength="600">' + v('notes') + '</textarea></div>' +
       '<div class="row"><button type="button" class="btn" data-act="close-modal">Cancelar</button>' +
@@ -771,7 +799,8 @@
     const identity = currentIdentity();
     const sum = A.summarize(demands, today);
     const band = A.alertBand(demands, today);
-    const next = A.nextDeadline(demands, today);
+    const nextInfo = A.nextDeadlineInfo(demands, today);
+    const next = nextInfo ? nextInfo.demand : null;
     const list = A.filterDemands(demands, state.filter, today, state.search, identity);
     const counts = {};
     FILTERS.forEach(([key]) => {
@@ -806,12 +835,13 @@
 
     if (next) {
       html += '<p class="next-deadline">Próximo prazo: <b>' + esc(next.title) + '</b> — ' +
-        fmtDate(next.due_date) + ' (' + esc(A.dueLabel(next, today)) + ')</p>';
+        fmtDate(nextInfo.event.date) + ' (' + esc(A.dueLabel(next, today)) + ')' +
+        (A.vacationLabel(next) ? ' · ' + esc(A.vacationLabel(next)) : '') + '</p>';
     }
 
     if (band.length) {
       html += '<section class="alert-band"><h2>⚠️ Não esquecer</h2><ul>' +
-        band.map((d) => '<li><b>' + esc(d.title) + '</b> ' + esc(A.dueLabel(d, today)) +
+        band.map((d) => '<li><b>' + esc(d.title) + '</b> ' + esc(A.alertBandLabel(d, today)) +
           (d.assignee ? ' · Solicitante: ' + esc(d.assignee) : '') +
           (d.priority === 'urgent' ? ' · <span class="urgent-tag">Urgente</span>' : '') +
           '</li>').join('') + '</ul></section>';
@@ -852,19 +882,49 @@
       });
     }
     const form = document.getElementById('demand-form');
+    const categoryEl = document.getElementById('f-category');
+    if (categoryEl) categoryEl.addEventListener('change', () => {
+      // Trocar a categoria mostra/esconde início e retorno sem apagar
+      // o que já foi preenchido (o rascunho é capturado no render).
+      captureDemandForm();
+      if (state.formDraft) {
+        state.formDraft.category = categoryEl.value;
+        // Ao virar férias, o prazo já digitado vira o início sugerido.
+        if (categoryEl.value === 'ferias' && !state.formDraft.start_date) {
+          state.formDraft.start_date = state.formDraft.due_date || '';
+        }
+      }
+      render();
+    });
     if (form) form.addEventListener('submit', (ev) => {
       ev.preventDefault();
       const requesterEl = document.getElementById('f-requester');
+      const category = document.getElementById('f-category').value;
+      const vacation = category === 'ferias';
+      const startEl = document.getElementById('f-start');
+      const returnEl = document.getElementById('f-return');
+      const startDate = vacation && startEl ? (startEl.value || null) : null;
+      const returnDate = vacation && returnEl ? (returnEl.value || null) : null;
+      if (vacation && startDate && returnDate && returnDate < startDate) {
+        alert('A data de retorno não pode ser antes do início das férias. ' +
+          'Confira as datas e salve de novo.');
+        return;
+      }
       saveDemand({
         title: document.getElementById('f-title').value.trim(),
-        category: document.getElementById('f-category').value,
+        category,
         priority: state.formPriority,
         // Solicitante (texto livre) na coluna assignee; assignee_email
         // sempre null para não manter vínculo antigo de responsável.
         assignee: requesterEl && requesterEl.value.trim()
           ? requesterEl.value.trim() : null,
         assignee_email: null,
-        due_date: document.getElementById('f-due').value || null,
+        // Em férias o prazo principal é o início; fora de férias as
+        // datas de férias são limpas.
+        due_date: vacation ? startDate
+          : (document.getElementById('f-due').value || null),
+        start_date: startDate,
+        return_date: returnDate,
         notes: document.getElementById('f-notes').value.trim() || null,
       });
     });
@@ -935,6 +995,9 @@
       state.formDraft = {
         title: demand.title || '', category: demand.category || 'outro',
         assignee: demand.assignee || '', due_date: demand.due_date || '',
+        start_date: demand.start_date ||
+          (demand.category === 'ferias' ? (demand.due_date || '') : ''),
+        return_date: demand.return_date || '',
         notes: demand.notes || '',
       };
       state.modal = 'form'; render();
@@ -970,7 +1033,7 @@
     const saved = demoLoad();
     state.role = saved.role || 'admin';
     state.demands = (saved.demands || []).map((d) =>
-      Object.assign({ assignee_email: null }, d));
+      Object.assign({ assignee_email: null, start_date: null, return_date: null }, d));
     state.members = saved.members || [];
     state.loading = false;
     render();

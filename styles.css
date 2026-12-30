@@ -66,6 +66,7 @@ h1.title{color:var(--yellow);text-transform:uppercase;letter-spacing:.18em;
 .due.none{color:var(--muted)}
 .card h3{margin:2px 0 4px;font-size:19px}
 .assignee{color:var(--muted);margin:2px 0}
+.vacation-line{color:var(--yellow);font-weight:700;margin:4px 0}
 .notes{color:#d8d8d8;margin:6px 0;white-space:pre-wrap}
 .history{color:var(--muted);font-size:13px;margin:6px 0}
 .card .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
