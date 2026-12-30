@@ -836,9 +836,9 @@
       '<div class="counter"><div class="num yellow">' + sum.dueToday + '</div><div class="lbl">Vencem hoje</div></div>' +
       '</section>' +
       '<p class="deadline-legend" aria-label="Legenda da cor da borda dos cards">' +
+      '<span><i class="dot red"></i> vencido/hoje</span>' +
+      '<span><i class="dot yellow"></i> até 3 dias</span>' +
       '<span><i class="dot green"></i> falta tempo</span>' +
-      '<span><i class="dot yellow"></i> hoje/amanhã</span>' +
-      '<span><i class="dot red"></i> vencido</span>' +
       '<span><i class="dot gray"></i> sem prazo</span></p>';
 
     if (next) {

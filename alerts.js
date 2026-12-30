@@ -99,21 +99,22 @@
   /* Cor da borda lateral do card, pela proximidade do próximo evento
      (prazo; em férias, início ou retorno — quem já saiu de férias é
      medido pelo retorno, não fica vermelho pelo início passado):
-       'red'     vencido (todos os eventos já passaram)
-       'yellow'  vence hoje ou amanhã (está próximo)
-       'green'   vence em 2+ dias (falta tempo)
+       'red'     vencido (todos os eventos já passaram) ou vence hoje
+       'yellow'  vence em até 3 dias (amanhã, em 2 ou em 3 dias)
+       'green'   vence acima de 3 dias (4+ dias, falta tempo)
        'neutral' sem prazo/sem evento (cinza: não parecer "tudo certo"
                  só porque não tem data)
        'done'    concluída (verde apagado, nunca vermelho)
-     É só leitura visual: não muda alertas, filtros nem contadores
-     (urgente continua alertando 3 dias antes, mesmo com borda verde). */
+     É só leitura visual: não muda alertas, filtros nem contadores. */
   function deadlineColor(demand, today) {
     if (!demand) return 'neutral';
     if (demand.status === 'done') return 'done';
     if (!demandEvents(demand).length) return 'neutral';
     const next = nextEvent(demand, today);
     if (!next) return 'red';
-    return daysUntil(next.date, today) <= 1 ? 'yellow' : 'green';
+    const days = daysUntil(next.date, today);
+    if (days <= 0) return 'red';
+    return days <= 3 ? 'yellow' : 'green';
   }
 
   const OPEN_STATUSES = ['open', 'in_progress', 'waiting'];
