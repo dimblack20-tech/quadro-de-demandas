@@ -61,10 +61,14 @@ Quem não está na lista de acesso não lê nada, mesmo logado com Google.
   (ex.: “Abertas · Material”). No celular a fileira rola para o lado.
   O Modo TV não muda: continua mostrando tudo agrupado.
 - **Categorias personalizadas:** só o **Admin** cria e exclui categorias
-  em **⚙️ Configurações → Categorias** (nome de até 40 caracteres; nome
-  vazio ou repetido, mesmo mudando maiúsculas/acentos, é recusado). A
-  categoria nova aparece no formulário de nova/editar demanda e na
-  fileira de abas, para toda a equipe. Categoria personalizada é comum:
+  em **⚙️ Configurações → Categorias** ou cria direto no formulário de
+  nova/editar demanda, escolhendo **➕ Nova categoria…** no fim da lista
+  de categorias (abre um campo no próprio formulário, sem perder o que
+  já foi preenchido; ao adicionar, a categoria nova já fica selecionada
+  na demanda, e cancelar volta à categoria anterior). Nome de até 40
+  caracteres; nome vazio ou repetido, mesmo mudando maiúsculas/acentos,
+  é recusado. A categoria nova aparece no formulário de nova/editar
+  demanda e na fileira de abas, para toda a equipe. Categoria personalizada é comum:
   não ganha início/retorno de férias. Excluir uma categoria **não apaga
   demandas**: as que já estavam nela passam a aparecer só em **TODOS**
   e, ao editar uma delas, a categoria excluída continua selecionável

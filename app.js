@@ -10,6 +10,7 @@
     ferias: 'Férias', manutencao: 'Manutenção de veículo', equipe: 'Equipe/frente',
     material: 'Material', administrativo: 'Administrativo', outro: 'Outro',
   };
+  const NEW_CATEGORY_VALUE = '__qd_new_category__';
   const ROLES = { admin: 'Admin', member: 'Membro', viewer: 'Visualizador' };
   const STATUSES = {
     open: 'Aberta', in_progress: 'Em andamento', waiting: 'Aguardando', done: 'Concluída',
@@ -68,7 +69,9 @@
     mode: DEMO ? 'demo' : 'supabase',
     supabase: null, user: null, role: null, member: null,
     demands: [], members: [], customCategories: [], categoriesAvailable: true,
-    categoryDraft: '', filter: 'abertas', category: 'todos', search: '',
+    categoryDraft: '', formCategoryCreating: false,
+    formCategoryDraft: '', formCategoryPrevious: '', formCategoryError: '',
+    filter: 'abertas', category: 'todos', search: '',
     loading: true, error: '', blocked: false, realtimeOn: false,
     modal: null, // 'form' | 'members' | 'settings'
     editing: null, formPriority: 'normal', formDraft: null, duplicating: false,
@@ -449,37 +452,81 @@
   }
 
   /* ---------------- Categorias personalizadas (admin) ---------------- */
-  async function addCategory(rawName) {
-    if (!isAdmin()) return;
+  function resetInlineCategory() {
+    state.formCategoryCreating = false;
+    state.formCategoryDraft = '';
+    state.formCategoryPrevious = '';
+    state.formCategoryError = '';
+  }
+
+  // Criação compartilhada entre Configurações e o formulário da demanda.
+  // Retorna { name } ou { error } sem fechar/trocar a tela atual.
+  async function createCategory(rawName) {
+    if (!isAdmin()) return { error: 'Só o Admin pode criar categorias.' };
     const result = validateCategoryName(rawName);
-    if (result.error) { alert(result.error); return; }
+    if (result.error) return result;
     if (state.mode === 'demo') {
       state.customCategories.push(result.name);
-      state.categoryDraft = '';
-      demoSave(); render();
-      const input = document.getElementById('cat-name');
-      if (input) input.focus();
-      return;
+      demoSave();
+      return result;
     }
     if (!state.categoriesAvailable) {
-      alert('As categorias personalizadas ainda não foram liberadas no banco. ' +
-        'Rode o SQL 13-categorias-personalizadas.sql no Supabase e tente de novo.');
-      return;
+      return { error: 'As categorias personalizadas ainda não foram liberadas no banco. ' +
+        'Rode o SQL 13-categorias-personalizadas.sql no Supabase e tente de novo.' };
     }
     const { error } = await state.supabase.from('categories').insert({
       name: result.name,
       created_by_email: (state.user.email || '').toLowerCase(),
     });
     if (error) {
-      alert('Não foi possível criar a categoria: ' + error.message);
-      return;
+      return { error: 'Não foi possível criar a categoria: ' + error.message };
     }
     state.customCategories.push(result.name);
+    return result;
+  }
+
+  async function addCategory(rawName) {
+    const result = await createCategory(rawName);
+    if (result.error) { alert(result.error); return; }
     state.categoryDraft = '';
     render();
     const input = document.getElementById('cat-name');
     if (input) input.focus();
-    loadRemoteQuiet();
+    if (state.mode !== 'demo') loadRemoteQuiet();
+  }
+
+  async function addInlineCategory() {
+    if (!isAdmin() || !state.formCategoryCreating) return;
+    captureDemandForm();
+    const input = document.getElementById('f-new-category');
+    if (input) state.formCategoryDraft = input.value;
+    const result = await createCategory(state.formCategoryDraft);
+    if (result.error) {
+      state.formCategoryError = result.error;
+      render();
+      const again = document.getElementById('f-new-category');
+      if (again) { again.focus(); again.select(); }
+      return;
+    }
+    resetInlineCategory();
+    if (!state.formDraft) state.formDraft = {};
+    state.formDraft.category = result.name;
+    render();
+    const select = document.getElementById('f-category');
+    if (select) select.focus();
+    if (state.mode !== 'demo') loadRemoteQuiet();
+  }
+
+  function cancelInlineCategory() {
+    captureDemandForm();
+    const previous = state.formCategoryPrevious ||
+      (state.formDraft && state.formDraft.category) || 'outro';
+    resetInlineCategory();
+    if (!state.formDraft) state.formDraft = {};
+    state.formDraft.category = previous;
+    render();
+    const select = document.getElementById('f-category');
+    if (select) select.focus();
   }
 
   async function deleteCategory(name) {
@@ -730,7 +777,10 @@
   }
 
   /* ---------------- Render ---------------- */
-  function closeModal() { state.modal = null; state.editing = null; state.formDraft = null; state.duplicating = false; render(); }
+  function closeModal() {
+    state.modal = null; state.editing = null; state.formDraft = null;
+    state.duplicating = false; resetInlineCategory(); render();
+  }
 
   function captureDemandForm() {
     const form = document.getElementById('demand-form');
@@ -739,9 +789,17 @@
       const el = document.getElementById(id);
       return el ? el.value : ((state.formDraft || {})[id] || '');
     };
+    const inlineInput = document.getElementById('f-new-category');
+    if (inlineInput) state.formCategoryDraft = inlineInput.value;
     state.formDraft = {
       title: get('f-title'),
-      category: get('f-category'),
+      // Durante a criação inline, o select está na opção especial; o
+      // rascunho guarda a categoria anterior até adicionar/cancelar.
+      category: state.formCategoryCreating ||
+          get('f-category') === NEW_CATEGORY_VALUE
+        ? (state.formCategoryPrevious ||
+          ((state.formDraft || {}).category) || 'outro')
+        : get('f-category'),
       assignee: get('f-requester'),
       due_date: get('f-due'),
       start_date: get('f-start'),
@@ -804,10 +862,33 @@
       availableCategories.push([selectedCategory,
         categoryLabel(selectedCategory) + ' (categoria excluída)']);
     }
+    const creatingCategory = isAdmin() && state.formCategoryCreating;
     const catOptions = availableCategories.map(([key, label]) =>
       '<option value="' + esc(key) + '"' +
-      (selectedCategory === key ? ' selected' : '') + '>' +
-      esc(label) + '</option>').join('');
+      (!creatingCategory && selectedCategory === key ? ' selected' : '') + '>' +
+      esc(label) + '</option>').join('') +
+      (isAdmin()
+        ? '<option value="' + NEW_CATEGORY_VALUE + '"' +
+          (creatingCategory ? ' selected' : '') + '>➕ Nova categoria…</option>'
+        : '');
+    const inlineCategoryHtml = creatingCategory
+      ? '<div class="inline-category"><div class="field">' +
+        '<label for="f-new-category">Nova categoria</label>' +
+        '<input id="f-new-category" maxlength="40" value="' +
+        esc(state.formCategoryDraft) +
+        '" placeholder="Ex.: Sinalização horizontal"></div>' +
+        (!state.categoriesAvailable && state.mode !== 'demo'
+          ? '<div class="error">Categorias personalizadas ainda não liberadas ' +
+            'no banco. Rode o SQL de categorias no Supabase para ativar.</div>'
+          : '') +
+        (state.formCategoryError
+          ? '<div class="error" role="alert">' +
+            esc(state.formCategoryError) + '</div>' : '') +
+        '<div class="row"><button type="button" class="btn" ' +
+        'data-act="cancel-inline-category">Cancelar</button>' +
+        '<button type="button" class="btn primary" ' +
+        'data-act="add-inline-category">Adicionar</button></div></div>'
+      : '';
     // Solicitante: texto livre gravado na coluna `assignee`. Demandas
     // antigas mostram o valor atual do campo como solicitante.
     const requester = draft.assignee !== undefined
@@ -839,7 +920,9 @@
       '<button type="button" data-priority="normal" class="' +
         (state.formPriority === 'normal' ? 'sel-normal' : '') + '">Normal</button></div></div>' +
       '<div class="field"><label for="f-category">Categoria</label>' +
-      '<select id="f-category">' + catOptions + '</select></div>' +
+      '<select id="f-category" data-previous-category="' +
+      esc(selectedCategory || 'outro') + '">' + catOptions + '</select>' +
+      inlineCategoryHtml + '</div>' +
       '<div class="field"><label for="f-requester">Solicitante</label>' +
       '<input id="f-requester" maxlength="80" value="' + esc(requester) +
       '" placeholder="Quem solicitou? Ex.: Kleber, Eng. da obra…">' +
@@ -899,7 +982,8 @@
         esc(name) + '">Excluir</button></div>').join('')
       : '<p class="small">Nenhuma categoria personalizada ainda.</p>';
     return '<h3>Categorias</h3>' +
-      '<p class="small">Crie categorias além das fixas. Elas aparecem no ' +
+      '<p class="small">Crie categorias além das fixas aqui ou direto no ' +
+      'formulário da demanda, em <b>➕ Nova categoria…</b>. Elas aparecem no ' +
       'formulário da demanda e na fileira de abas. Excluir uma categoria ' +
       'não apaga as demandas dela.</p>' +
       (!state.categoriesAvailable
@@ -1114,9 +1198,24 @@
     const form = document.getElementById('demand-form');
     const categoryEl = document.getElementById('f-category');
     if (categoryEl) categoryEl.addEventListener('change', () => {
+      const previous = categoryEl.dataset.previousCategory ||
+        (state.formDraft && state.formDraft.category) || 'outro';
       // Trocar a categoria mostra/esconde início e retorno sem apagar
       // o que já foi preenchido (o rascunho é capturado no render).
       captureDemandForm();
+      if (categoryEl.value === NEW_CATEGORY_VALUE && isAdmin()) {
+        state.formCategoryCreating = true;
+        state.formCategoryDraft = '';
+        state.formCategoryPrevious = previous;
+        state.formCategoryError = '';
+        if (!state.formDraft) state.formDraft = {};
+        state.formDraft.category = previous;
+        render();
+        const input = document.getElementById('f-new-category');
+        if (input) input.focus();
+        return;
+      }
+      resetInlineCategory();
       if (state.formDraft) {
         state.formDraft.category = categoryEl.value;
         // Ao virar férias, o prazo já digitado vira o início sugerido.
@@ -1126,8 +1225,32 @@
       }
       render();
     });
+    const inlineCategoryInput = document.getElementById('f-new-category');
+    if (inlineCategoryInput) {
+      inlineCategoryInput.addEventListener('input', () => {
+        state.formCategoryDraft = inlineCategoryInput.value;
+      });
+      inlineCategoryInput.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          addInlineCategory();
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          cancelInlineCategory();
+        }
+      });
+    }
     if (form) form.addEventListener('submit', (ev) => {
       ev.preventDefault();
+      if (state.formCategoryCreating) {
+        state.formCategoryError =
+          'Adicione a nova categoria ou cancele antes de salvar a demanda.';
+        captureDemandForm();
+        render();
+        const input = document.getElementById('f-new-category');
+        if (input) input.focus();
+        return;
+      }
       const requesterEl = document.getElementById('f-requester');
       const category = document.getElementById('f-category').value;
       const vacation = category === 'ferias';
@@ -1236,11 +1359,13 @@
     const demand = state.demands.find((d) => String(d.id) === String(id));
     if (act === 'new') {
       state.editing = null; state.formPriority = 'normal'; state.formDraft = null;
-      state.duplicating = false; state.modal = 'form'; render();
+      state.duplicating = false; resetInlineCategory();
+      state.modal = 'form'; render();
     }
     else if (act === 'edit' && demand) {
       state.editing = demand.id; state.formPriority = demand.priority;
-      state.formDraft = null; state.duplicating = false; state.modal = 'form'; render();
+      state.formDraft = null; state.duplicating = false; resetInlineCategory();
+      state.modal = 'form'; render();
     }
     else if (act === 'duplicate' && demand) {
       state.editing = null; state.duplicating = true; state.formPriority = demand.priority;
@@ -1252,7 +1377,7 @@
         return_date: demand.return_date || '',
         notes: demand.notes || '',
       };
-      state.modal = 'form'; render();
+      resetInlineCategory(); state.modal = 'form'; render();
     }
     else if (act === 'set-status' && demand) setDemandStatus(demand, btn.dataset.status);
     else if (act === 'done' && demand) setDemandStatus(demand, 'done');
@@ -1271,6 +1396,8 @@
     else if (act === 'close-modal') closeModal();
     else if (act === 'backdrop' && ev.target === btn) closeModal();
     else if (act === 'remove-member') removeMember(id);
+    else if (act === 'add-inline-category') addInlineCategory();
+    else if (act === 'cancel-inline-category') cancelInlineCategory();
     else if (act === 'delete-category') deleteCategory(id);
     else if (act === 'enable-push') enablePush();
     else if (act === 'login') {
