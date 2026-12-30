@@ -46,6 +46,16 @@ Quem não está na lista de acesso não lê nada, mesmo logado com Google.
   cada card pode ser duplicado para uma nova demanda editável, e concluir,
   mudar status ou apagar mostra **Desfazer** por alguns segundos. Ao apagar,
   a exclusão real só acontece depois dessa janela.
+- **Cor da borda lateral do card** (lista e Modo TV, com legendinha sob os
+  contadores): 🟢 **verde** falta tempo (prazo em 2+ dias), 🟡 **amarelo**
+  está próximo (hoje ou amanhã), 🔴 **vermelho** vencido, **cinza** sem
+  prazo (para não parecer “tudo certo” só porque não tem data) e verde
+  apagado na concluída. Em férias vale o próximo evento (início ou
+  retorno): quem já saiu é medido pelo retorno, e retorno vencido é
+  vermelho. É só leitura visual — os alertas não mudam (urgente continua
+  alertando 3 dias antes, mesmo com a borda ainda verde). Demanda urgente
+  mostra o selo grande **🚨 URGENTE** em fundo vermelho no card, na faixa
+  **Não esquecer** e no Modo TV, sem depender só da cor.
 
 ## Modo TV (tela da sala)
 

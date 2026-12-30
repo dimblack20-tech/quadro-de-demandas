@@ -96,6 +96,26 @@
     return days <= window ? 'soon' : 'none';
   }
 
+  /* Cor da borda lateral do card, pela proximidade do próximo evento
+     (prazo; em férias, início ou retorno — quem já saiu de férias é
+     medido pelo retorno, não fica vermelho pelo início passado):
+       'red'     vencido (todos os eventos já passaram)
+       'yellow'  vence hoje ou amanhã (está próximo)
+       'green'   vence em 2+ dias (falta tempo)
+       'neutral' sem prazo/sem evento (cinza: não parecer "tudo certo"
+                 só porque não tem data)
+       'done'    concluída (verde apagado, nunca vermelho)
+     É só leitura visual: não muda alertas, filtros nem contadores
+     (urgente continua alertando 3 dias antes, mesmo com borda verde). */
+  function deadlineColor(demand, today) {
+    if (!demand) return 'neutral';
+    if (demand.status === 'done') return 'done';
+    if (!demandEvents(demand).length) return 'neutral';
+    const next = nextEvent(demand, today);
+    if (!next) return 'red';
+    return daysUntil(next.date, today) <= 1 ? 'yellow' : 'green';
+  }
+
   const OPEN_STATUSES = ['open', 'in_progress', 'waiting'];
 
   function isOpen(d) { return !!d && OPEN_STATUSES.includes(d.status || 'open'); }
@@ -312,7 +332,7 @@
     OPEN_STATUSES, isOpen, isMine, addDaysISO,
     isVacation, vacationStart, vacationReturn, demandEvents, nextEvent,
     vacationLabel, alertBandLabel,
-    parseDate, daysUntil, alertLevel, summarize, alertBand,
+    parseDate, daysUntil, alertLevel, deadlineColor, summarize, alertBand,
     nextDeadline, nextDeadlineInfo, compareDemands, filterDemands,
     dueLabel, pushSelection,
     tvGroups, tvPages,

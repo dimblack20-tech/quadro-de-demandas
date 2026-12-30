@@ -525,13 +525,15 @@
       : d.due_date
         ? A.dueLabel(d, today) + ' · ' + fmtDate(d.due_date)
         : 'sem prazo';
-    return '<article class="tv-card' + (groupKey === 'critical' ? ' critical' : '') + '">' +
+    const color = A.deadlineColor(d, today);
+    return '<article class="tv-card deadline-' + color +
+      (groupKey === 'critical' ? ' critical' : '') + '">' +
       '<h3>' + esc(d.title) + '</h3>' +
       '<div class="tv-meta">' +
-      (d.priority === 'urgent' ? '<span class="tv-urgent">🚨 Urgente</span>' : '') +
+      (d.priority === 'urgent' ? '<span class="tv-urgent">🚨 URGENTE</span>' : '') +
       (status === 'in_progress' || status === 'waiting'
         ? '<span class="status-chip status-' + status + '">' + STATUSES[status] + '</span>' : '') +
-      '<span class="tv-due' + (groupKey === 'critical' ? ' critical' : '') + '">' +
+      '<span class="tv-due deadline-' + color + '">' +
         esc(due.charAt(0).toUpperCase() + due.slice(1)) + '</span>' +
       (d.assignee ? '<span class="tv-assignee">Solicitante: ' + esc(d.assignee) + '</span>' : '') +
       '</div></article>';
@@ -601,7 +603,7 @@
   }
 
   function cardHtml(d, today) {
-    const level = A.alertLevel(d, today);
+    const color = A.deadlineColor(d, today);
     const write = canWrite();
     const status = STATUSES[d.status] ? d.status : 'open';
     const history = [];
@@ -615,13 +617,14 @@
       '<button type="button" class="status-btn' + (status === key ? ' active' : '') +
       '" data-act="set-status" data-status="' + key + '" data-id="' + esc(d.id) + '"' +
       (status === key ? ' aria-pressed="true"' : '') + '>' + STATUSES[key] + '</button>').join('');
-    return '<article class="card ' + level + (d.status === 'done' ? ' done' : '') + '">' +
+    return '<article class="card deadline-' + color +
+      (d.status === 'done' ? ' done' : '') + '">' +
       '<div class="meta"><span class="chip">' + esc(CATEGORIES[d.category] || d.category) + '</span>' +
       '<span class="status-chip status-' + status + '">' + STATUSES[status] + '</span>' +
-      '<span class="due ' + level + '">' +
+      '<span class="due deadline-' + color + '">' +
       (A.vacationLabel(d) ? esc(A.dueLabel(d, today))
         : fmtDate(d.due_date) + ' · ' + esc(A.dueLabel(d, today))) + '</span>' +
-      (d.priority === 'urgent' ? '<span class="urgent-tag">Urgente</span>' : '') + '</div>' +
+      (d.priority === 'urgent' ? '<span class="urgent-tag">🚨 URGENTE</span>' : '') + '</div>' +
       '<h3>' + esc(d.title) + '</h3>' +
       (A.vacationLabel(d)
         ? '<p class="vacation-line">' + esc(A.vacationLabel(d)) + '</p>' : '') +
@@ -831,7 +834,12 @@
       '<div class="counter"><div class="num">' + sum.overdue + '</div><div class="lbl">Atrasadas</div></div>' +
       '<div class="counter"><div class="num">' + sum.urgentOpen + '</div><div class="lbl">Urgentes abertas</div></div>' +
       '<div class="counter"><div class="num yellow">' + sum.dueToday + '</div><div class="lbl">Vencem hoje</div></div>' +
-      '</section>';
+      '</section>' +
+      '<p class="deadline-legend" aria-label="Legenda da cor da borda dos cards">' +
+      '<span><i class="dot green"></i> falta tempo</span>' +
+      '<span><i class="dot yellow"></i> hoje/amanhã</span>' +
+      '<span><i class="dot red"></i> vencido</span>' +
+      '<span><i class="dot gray"></i> sem prazo</span></p>';
 
     if (next) {
       html += '<p class="next-deadline">Próximo prazo: <b>' + esc(next.title) + '</b> — ' +
@@ -843,7 +851,7 @@
       html += '<section class="alert-band"><h2>⚠️ Não esquecer</h2><ul>' +
         band.map((d) => '<li><b>' + esc(d.title) + '</b> ' + esc(A.alertBandLabel(d, today)) +
           (d.assignee ? ' · Solicitante: ' + esc(d.assignee) : '') +
-          (d.priority === 'urgent' ? ' · <span class="urgent-tag">Urgente</span>' : '') +
+          (d.priority === 'urgent' ? ' <span class="urgent-tag">🚨 URGENTE</span>' : '') +
           '</li>').join('') + '</ul></section>';
     }
 
