@@ -198,6 +198,7 @@
       }
       demoSave(); closeModal(); render(); return;
     }
+    const creating = !state.editing;
     let res;
     if (state.editing) {
       res = await state.supabase.from('demands').update(payload).eq('id', state.editing);
@@ -205,10 +206,28 @@
       res = await state.supabase.from('demands').insert(Object.assign({}, payload, {
         created_by_email: (state.user.email || '').toLowerCase(),
         created_by_name: state.member.name || state.user.email,
-      }));
+      })).select('id').single();
     }
     if (res.error) { alert('Não foi possível salvar: ' + res.error.message); return; }
+    // Aviso de nova demanda para todos os aparelhos inscritos (inclusive
+    // quem criou). Não bloqueia a tela: se o push falhar, a demanda já
+    // está salva e nada muda para quem cadastrou.
+    if (creating && res.data && res.data.id) notifyNewDemand(res.data.id);
     closeModal(); await loadRemoteQuiet();
+  }
+
+  // Chama a Edge Function push-alerts (slot 'created') sem travar a UX.
+  // A função confere o usuário logado e avisa todos os aparelhos inscritos.
+  function notifyNewDemand(demandId) {
+    try {
+      Promise.resolve(state.supabase.functions.invoke('push-alerts', {
+        body: { slot: 'created', demand_id: demandId },
+      })).then((res) => {
+        if (res && res.error) console.warn('Aviso de nova demanda não enviado:', res.error);
+      }, (e) => console.warn('Aviso de nova demanda não enviado:', e));
+    } catch (e) {
+      console.warn('Aviso de nova demanda não enviado:', e);
+    }
   }
 
   function showToast(message, undo) {
@@ -395,7 +414,7 @@
       p256dh: json.keys.p256dh, auth: json.keys.auth,
     }, { onConflict: 'endpoint' });
     if (error) alert('Não foi possível salvar a inscrição: ' + error.message);
-    else alert('Notificações ativadas neste aparelho. Você receberá os alertas das 17h e das 7h.');
+    else alert('Notificações ativadas neste aparelho. Você receberá o aviso de nova demanda e os alertas das 17h e das 7h.');
   }
 
   /* ---------------- Modo TV (somente leitura) ---------------- */
@@ -760,7 +779,8 @@
           'Alterações de qualquer membro aparecem aqui sem recarregar.</p>' +
           '<p class="small">Conta: ' + esc(state.user.email) + ' · Papel: ' + esc(ROLES[state.role]) + '</p>') +
       '<h3>Notificações push</h3>' +
-      '<p class="small">Ative neste aparelho para receber os alertas das 17h (demandas de amanhã) ' +
+      '<p class="small">Ative neste aparelho para receber o aviso de <b>nova demanda</b> ' +
+      'assim que alguém cadastrar, além dos alertas das 17h (demandas de amanhã) ' +
       'e das 7h (demandas de hoje + urgentes atrasadas), mesmo sem abrir o quadro.</p>' +
       '<div class="row"><button class="btn" data-act="enable-push">Ativar notificações neste aparelho</button>' +
       '<button class="btn primary" data-act="close-modal">Fechar</button></div>' +

@@ -54,6 +54,13 @@ Ideal para deixar aberto no monitor/TV da sala substituindo a lousa.
 - Push (depois de ligado, ver abaixo): **17h** avisa as demandas de amanhã;
   **7h** avisa as de hoje + urgentes atrasadas (America/Sao_Paulo).
   Demandas **em andamento** e **aguardando** entram nos alertas como abertas.
+- **Nova demanda:** ao cadastrar uma demanda (duplicar também conta), todos
+  os aparelhos com notificações ativadas recebem na hora o aviso
+  “Nova demanda no Quadro”, com título, responsável, prazo e quem adicionou
+  — inclusive o aparelho de quem criou. Editar uma demanda existente não
+  gera esse aviso. Cada pessoa precisa ativar as notificações no próprio
+  aparelho (**⚙️ Configurações → Ativar notificações neste aparelho**);
+  sem isso, ela não recebe nem o aviso de nova demanda nem os das 17h/7h.
 
 ## Atualizar um quadro que já está no ar
 
@@ -62,6 +69,15 @@ migração `09-pacote-essencial.sql` entregue ao administrador no SQL Editor
 (ela adiciona `assignee_email`, aceita os novos status e atualiza a leitura
 dos alertas das 17h/7h). Depois publique o site e atualize/republique a Edge
 Function `push-alerts`, para o push também enxergar os novos status.
+
+Para ligar o aviso de **nova demanda** num quadro que já está no ar, não
+precisa de SQL novo: publique o site atualizado e **republique a Edge
+Function `push-alerts`** com o código atual de
+`supabase/functions/push-alerts/index.ts` (o novo slot `created` confere o
+usuário logado e só avisa demanda recém-criada por ele; os slots das
+17h/7h/teste continuam protegidos pela chave de agendamento). Sem
+republicar a função, o site salva a demanda normalmente, mas o aviso de
+nova demanda não é enviado.
 
 ## Publicação — passo a passo
 
